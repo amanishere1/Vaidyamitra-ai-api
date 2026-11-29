@@ -1,0 +1,936 @@
+[
+    {
+        "id": "vyadhi_001",
+        "vyadhi_name": "Amavata",
+        "sanskrit_name": "आमवात",
+        "samhita": "Madhava Nidana",
+        "sthana": "Nidana",
+        "adhyaya": "Adhyaya 25",
+        "shloka_no": "Shloka 1-4",
+        "shloka_text": "अङ्गमर्दोऽरुचिस्तृष्णा आलस्यं गौरवं ज्वरः। अपाकः शूनताङ्गानां आमवातस्य लक्षणम्॥",
+        "lakshanas": [
+            "Sarvaangashula (joint pain / body ache)",
+            "Agnimandya (digestion issues / low appetite)",
+            "Stabdhata (morning stiffness)",
+            "Gaurava (heaviness / fatigue)",
+            "Angamarda",
+            "Aruchi",
+            "Ama formation",
+            "जोड़ों में दर्द",
+            "अकड़न"
+        ],
+        "modern_markers": [
+            "Elevated CRP",
+            "RF Positive",
+            "High ESR"
+        ],
+        "chikitsa": [
+            {
+                "formulation": "Rasnasaptaka Kashaya",
+                "dosage": "15ml BD with warm water",
+                "citation": "Sharangdhara Samhita, Madhyama Khanda, A.2, S.14",
+                "contraindications": [
+                    "cold_anupana"
+                ]
+            },
+            {
+                "formulation": "Yogaraja Guggulu",
+                "dosage": "2 tabs BD after food",
+                "citation": "Bhaishajya Ratnavali, Amavata Chikitsa",
+                "contraindications": [
+                    "pregnancy"
+                ]
+            }
+        ],
+        "pathya": [
+            "Mudga (green gram)",
+            "Old rice",
+            "Warm ginger water",
+            "Lasuna (garlic)"
+        ],
+        "apathya": [
+            "Dadhi (curd)",
+            "Cold foods",
+            "Diwaswapna (daytime sleep)",
+            "Heavy oily food"
+        ],
+        "is_asadhya": false
+    },
+    {
+        "id": "vyadhi_002",
+        "vyadhi_name": "Visarpa (Erysipelas / Herpes Zoster)",
+        "sanskrit_name": "विसर्प (वीसर्प)",
+        "samhita": "Madhava Nidana & Charaka Samhita",
+        "sthana": "Nidana (Ma.Ni.) / Chikitsa Sthana (Ca.)",
+        "adhyaya": "Adhyaya 52 (Ma.Ni.) / Adhyaya 21 (Ca.Chi.)",
+        "shloka_no": "Verses 5-23",
+        "shloka_text": "तत्र वातात् स वीसर्पो वातज्वरसमव्यथः। शोथस्फुरणनिस्तोदभेदायासार्तिहर्षवान्। पित्ताद्द्रुतगतिः पित्तज्वरलिङ्गोऽतिलोहितः। कफात् कण्डूयुतः स्निग्धः कफज्वरसमानरुक्। सन्निपातसमुत्थश्च सर्वलिङ्गसमन्वितः॥",
+        "lakshanas": [
+            "Shotha (swelling)",
+            "Sphurana (throbbing sensation)",
+            "Nistoda (pricking pain)",
+            "Drutagati (rapidly spreading skin lesions)",
+            "Atilohita (deep red/coppery lesions)",
+            "Kanduyuta (intense itching)",
+            "Snigdha (oily/unctuous skin)",
+            "Burning charcoal sensation (Diptangaravakirnavat)",
+            "Fire-burn like blisters (Agnidagdha iva sphotai)",
+            "Chain of hard reddish nodules (Granthinam Malam)",
+            "Muddy muscle sloughing and cadaveric odor (Kardama)",
+            "Post-trauma horse-gram sized vesicles (Kshata)",
+            "High fever (Jwara)",
+            "त्वचा पर जलन और फफोले",
+            "तेजी से फैलने वाले लाल चकत्ते"
+        ],
+        "modern_markers": [
+            "Leukocytosis (neutrophilia)",
+            "Elevated ESR",
+            "Elevated CRP",
+            "VZV DNA positive (Tzanck Smear / VZV PCR)",
+            "Streptococcus pyogenes / S. aureus positive culture"
+        ],
+        "chikitsa": [
+            {
+                "formulation": "Paripathadi Kwatha",
+                "dosage": "15-20 ml BD with lukewarm water",
+                "citation": "Bhaishajya Ratnavali, Visarpa Chikitsa",
+                "contraindications": [
+                    "severe_kapha_cold_without_ushna_adjuvant"
+                ]
+            },
+            {
+                "formulation": "Kamadudha Rasa (Plain)",
+                "dosage": "250 mg BD before meals with milk or water",
+                "citation": "Rasayoga Sagara; Ayurvedic Formulary",
+                "contraindications": [
+                    "severe_constipation",
+                    "renal_calculi"
+                ]
+            },
+            {
+                "formulation": "Chandrakala Rasa",
+                "dosage": "250 mg BD with water or Draksha kwatha",
+                "citation": "Yogaratnakara, Visarpa-Pittaroga",
+                "contraindications": [
+                    "pregnancy",
+                    "severe_hypothermia",
+                    "vataja_chills"
+                ]
+            },
+            {
+                "formulation": "Tiktaka Ghrita",
+                "dosage": "10-12 g BD before meals with warm water",
+                "citation": "Charaka Samhita, Chikitsa 7/140-150 & 21",
+                "contraindications": [
+                    "ama_avastha",
+                    "early_kapha_visarpa"
+                ]
+            },
+            {
+                "formulation": "Shatadhauta Ghrita",
+                "dosage": "External cooling application (Lepa) over burning lesions",
+                "citation": "Charaka Chikitsa 21; Sahasrayogam",
+                "contraindications": [
+                    "suppurating_necrotic_ulcers",
+                    "kardama_visarpa"
+                ]
+            }
+        ],
+        "pathya": [
+            "Old Shali/Shashtika rice",
+            "Yava (barley)",
+            "Mudga (green gram)",
+            "Masura with Ghrita",
+            "Patola, Nimba, Dadima, Draksha",
+            "Chandana-Usheera lepa",
+            "Raktamokshana (Jalaukavacharana)"
+        ],
+        "apathya": [
+            "Amla (sour), Katu (pungent), Ushna (hot), Lavana (salty) diet",
+            "Shukta, Mandaka, Sura, Viruddha & Asatmya Ahara",
+            "Sun exposure (Atapa) and fire/heat",
+            "Anger, Diwaswapna (daytime sleep), excessive exercise",
+            "Suppressing natural urges"
+        ],
+        "is_asadhya": true,
+        "asadhya_note": "Ekadoshaja & Kshata are Sadhya; Sannipataja, Agneya/Kardama with Marma involvement, and complicated Granthi are Asadhya (Emergency Referral required)."
+    },
+    {
+        "id": "vyadhi_003",
+        "vyadhi_name": "Pandu Roga (Anemia)",
+        "sanskrit_name": "पाण्डु रोग",
+        "samhita": "Charaka Samhita & Madhava Nidana",
+        "sthana": "Chikitsa Sthana (Ca.) / Nidana (Ma.Ni.)",
+        "adhyaya": "Adhyaya 16 (Ca.Chi.) / Adhyaya 8 (Ma.Ni.)",
+        "shloka_no": "Ca.Chi. 16/13-16, 29-30; Ma.Ni. 8/4-7",
+        "shloka_text": "सम्भूतेऽस्मिन् भवेत् सर्वः कर्णक्ष्वेडी हतानलः। दुर्बलः सदनोंऽन्नद्विट् श्रमभ्रमनिपीडितः॥ गात्रशूलज्वरश्वासगौरवारुचिमान्नरः। मृदितैरिव गात्रैश्च पीडितोन्मथितैरिव॥",
+        "lakshanas": [
+            "Durbala (generalized weakness)",
+            "Shrama (fatigue and tiredness)",
+            "Bhrama (giddiness / vertigo)",
+            "Shwasa (shortness of breath / dyspnoea)",
+            "Shunakshi Koota (periorbital oedema / eye swelling)",
+            "Karna Kshveda (tinnitus / ringing in ears)",
+            "Hata Anala (low digestive fire / metabolism)",
+            "Pindikodveshtana (calf cramps while climbing)",
+            "Pale-yellow, whitish, or greenish complexion of skin, eyes, and urine (Pandu / Peeta / Shukla)",
+            "Gatra Shoola (body pain)",
+            "Aruchi & Anna Dvisha (anorexia / aversion to food)",
+            "Nidralu (excessive sleepiness)",
+            "Kati-Uru-Pada Ruk (pain in lumbar, thighs, feet)",
+            "Krimi Koshtha & clay eating history (Mrudbhakshan Janya)",
+            "कमजोरी और थकान",
+            "आंखों और त्वचा का पीलापन",
+            "चक्कर आना और सांस फूलना"
+        ],
+        "modern_markers": [
+            "Low Hemoglobin (Hb <12 g/dL females, <13 g/dL males)",
+            "Low MCV (<80 fL), Low MCH & MCHC (Microcytic hypochromic anemia)",
+            "Decreased Serum Ferritin & Serum Iron",
+            "Elevated TIBC",
+            "Anisocytosis, poikilocytosis, target/pencil cells (Peripheral Blood Smear)",
+            "Ova/cysts or occult blood in Stool Examination"
+        ],
+        "chikitsa": [
+            {
+                "formulation": "Navayasa Lauha",
+                "dosage": "250-500 mg BD with honey & ghee or lukewarm water",
+                "citation": "Charaka Samhita, Chikitsa Sthana 16; Bhaishajya Ratnavali 12/28",
+                "contraindications": [
+                    "severe_constipation",
+                    "iron_overload",
+                    "hemochromatosis"
+                ]
+            },
+            {
+                "formulation": "Punarnavadi Mandura",
+                "dosage": "500 mg (2 tabs of 250 mg) BD after food with Takra (buttermilk)",
+                "citation": "Charaka Samhita, Chikitsa Sthana 16/93",
+                "contraindications": [
+                    "iron_overload",
+                    "severe_renal_failure_with_hyperkalemia"
+                ]
+            },
+            {
+                "formulation": "Dadimadi Ghrita",
+                "dosage": "10-12 g BD before meals with lukewarm water",
+                "citation": "Charaka Samhita, Chikitsa Sthana 16; Ashtanga Hridaya Chi. 16/2-4",
+                "contraindications": [
+                    "ama_avastha",
+                    "severe_dyslipidemia"
+                ]
+            },
+            {
+                "formulation": "Loha Bhasma",
+                "dosage": "125-250 mg BD with honey & ghee or Gomutra",
+                "citation": "Charaka Samhita, Chikitsa Sthana 16; Rasa Tarangini",
+                "contraindications": [
+                    "iron_overload",
+                    "unpurified_bhasma"
+                ]
+            },
+            {
+                "formulation": "Punarnavasava / Lohasava",
+                "dosage": "15-20 ml BD after food with equal quantity of water",
+                "citation": "Bhaishajya Ratnavali, Pandu Chikitsa",
+                "contraindications": [
+                    "acute_gastritis",
+                    "active_peptic_ulcer",
+                    "alcohol_intolerance"
+                ]
+            }
+        ],
+        "pathya": [
+            "Old Shali rice (Purana Shali), Yava (barley), Godhuma (wheat)",
+            "Mudga (green gram), Masura, Adhaki yusha; Jangala Mamsa Rasa",
+            "Dadima (pomegranate), Amalaki, Draksha, Punarnava",
+            "Takra (buttermilk), Ghrita"
+        ],
+        "apathya": [
+            "Kshara (alkalis), excess Amla (sour), excess Lavana (salt), Ati-ushna & Teekshna foods",
+            "Viruddha & Asatmya Ahara, Nishpava (flat bean), Masha (black gram), Tila taila & Pinyaka",
+            "Mrittika-bhakshana (clay/mud eating)",
+            "Diwaswapna (daytime sleep), Ati-vyayama, Ati-maithuna, Vega-dharana, excess sunlight/heat, Krodha/Shoka"
+        ],
+        "is_asadhya": true,
+        "asadhya_note": "Vataj, Pittaj, Kaphaj & Mrudbhakshan Janya are Sadhya; Sannipataj Pandu (Tyajya) and Chirotpanna are Asadhya. Avoid Teekshna Shodhana in severely debilitated, pregnant, or Sannipataja patients."
+    },
+    {
+        "id": "vyadhi_004",
+        "vyadhi_name": "Amlapitta (Hyperacidity / GERD / Acid Peptic Disease)",
+        "sanskrit_name": "अम्लपित्त",
+        "samhita": "Madhava Nidana",
+        "sthana": "Nidana Sthana",
+        "adhyaya": "Adhyaya 51",
+        "shloka_no": "Shloka 1-12",
+        "shloka_text": "अविपाकक्लमोत्क्लेशतिक्ताम्लोद्गारगौरवैः। हृत्कण्ठदाहारुचिभिश्चाम्लपित्तं वदेद्भिषक्॥",
+        "lakshanas": [
+            "Avipaka (indigestion)",
+            "Klama (exhaustion without exertion)",
+            "Utklesha (nausea)",
+            "Tikta-Amlodgara (bitter and sour belching)",
+            "Gaurava (heaviness of the body)",
+            "Hrit-Kantha Daha (burning sensation in chest and throat)",
+            "Aruchi (loss of appetite/taste)",
+            "Adhoga: diarrhea, urticarial rashes (Kotha), excessive thirst, dizziness, fainting",
+            "Urdhvaga: sour/bitter vomiting (green, yellow, black, red), burning in palms and soles, headache",
+            "Vatanuga: tremors, tingling (Chimichimi), colicky abdominal pain",
+            "Kaphanuga: thick phlegm expectoration, coated tongue (Lepa), itching, excessive sleepiness",
+            "सीने और गले में जलन",
+            "खट्टी डकार और उल्टी",
+            "अपच और पेट में जलन"
+        ],
+        "modern_markers": [
+            "Upper GI Endoscopy (OGD) showing gastric/esophageal mucosal erythema, erosions, reflux esophagitis, or peptic ulceration",
+            "Abnormal 24-Hour Esophageal pH / Impedance Monitoring",
+            "Helicobacter pylori positive (Urea Breath Test / Stool Antigen / Rapid Urease Test)",
+            "CBC & Stool Occult Blood (iron-deficiency anemia or occult GI bleeding)"
+        ],
+        "chikitsa": [
+            {
+                "formulation": "Avipattikara Churna",
+                "dosage": "3-6 g BD with lukewarm water (before/after meals)",
+                "citation": "Bhaishajya Ratnavali, Amlapitta Chikitsa (Ch. 56, S. 25-29)",
+                "contraindications": [
+                    "diabetes_mellitus",
+                    "severe_diarrhea"
+                ]
+            },
+            {
+                "formulation": "Sutashekhara Rasa",
+                "dosage": "125-250 mg (1-2 tabs) BD with honey/ghee or cold milk",
+                "citation": "Bhaishajya Ratnavali, Amlapitta Rogadhikara; Yogaratnakara",
+                "contraindications": [
+                    "pregnancy_caution",
+                    "unsupervised_long_term"
+                ]
+            },
+            {
+                "formulation": "Kamdudha Rasa",
+                "dosage": "250 mg BD with cold water or milk",
+                "citation": "Rasa Tarangini (Pitta-Shamana)",
+                "contraindications": [
+                    "severe_mandagni_ama"
+                ]
+            },
+            {
+                "formulation": "Yashtimadhu Churna",
+                "dosage": "2-3 g BD/TDS with milk or water",
+                "citation": "Bhavaprakasha; Clinical Trial (PMC4784125)",
+                "contraindications": [
+                    "uncontrolled_htn",
+                    "hypokalemia"
+                ]
+            },
+            {
+                "formulation": "Shodhana (Vamana / Mridu Virechana)",
+                "dosage": "Vamana (Urdhvaga) or Trivrit Churna 5-10 g + Triphala Kwatha (Adhoga)",
+                "citation": "Bhaishajya Ratnavali, Amlapitta Chikitsa; Kashyapa Samhita",
+                "contraindications": [
+                    "pregnancy",
+                    "extreme_debility",
+                    "active_gi_bleed"
+                ]
+            }
+        ],
+        "pathya": [
+            "Purana Shali (old rice), Yava (barley), Godhuma (wheat), Mudga Yusha (green gram soup)",
+            "Patola, Kushmanda (ash gourd), Karavellaka (bitter gourd), Dadima (pomegranate), Amalaki, Draksha",
+            "Goghrita, Godugdha (cow's milk), coconut water, Kwathita Sheeta Jala",
+            "Timely light meals, left-lateral resting, morning walk, Vajrasana, Shitali/Sitkari Pranayama"
+        ],
+        "apathya": [
+            "Viruddhashana, Adhyashana, Maida, fried & junk foods",
+            "Excessive Vidahi (spicy/chili), Ati-amla (sour/pickles), Ati-lavana (salty), Dadhi (curd), fermented foods",
+            "Carbonated drinks, excess tea/coffee, alcohol, smoking/tobacco, NSAIDs/aspirin",
+            "Vegavidharana, Diwaswapna, lying supine right after meals, excess stress/anger"
+        ],
+        "is_asadhya": false,
+        "asadhya_note": "Nava Amlapitta is Yatnat Sadhya; Chirotthita (chronic) is Yapya/Krichchhra Sadhya. Turns Asadhya only if neglected with severe Upadravas and Dhatukshaya."
+    },
+    {
+        "id": "vyadhi_005",
+        "vyadhi_name": "Raktapitta (Bleeding Disorders / Hemorrhage)",
+        "sanskrit_name": "रक्तपित्त",
+        "samhita": "Madhava Nidana & Charaka Samhita",
+        "sthana": "Nidana (Ma.Ni.) / Chikitsa Sthana (Ca.)",
+        "adhyaya": "Adhyaya 9 (Ma.Ni.) / Adhyaya 4 (Ca.Chi.)",
+        "shloka_no": "Ma.Ni. 9/2-4, 6-13",
+        "shloka_text": "ऊर्ध्वं नासाक्षिकर्णास्यैर्मेद्रयोनिगुदैरधः। कुपितं रोमकूपैश्च समस्तैस्तत्प्रवर्तते॥",
+        "lakshanas": [
+            "Urdhvaga bleeding from nose (epistaxis), eyes, ears, or mouth (hematemesis/hemoptysis)",
+            "Adhoga bleeding from urethra, vaginal tract, or rectum/anus",
+            "Ubhayaga / Tiryaga bleeding from both upper/lower orifices or skin pores (Romakupa)",
+            "Sadanam (generalized weakness and body ache)",
+            "Shitakamitvam (strong desire for cold foods/drinks)",
+            "Kanthadhumayanam (sensation of hot fumes/smoke rising in throat)",
+            "Lohagandhi Nishwasa (metallic/iron-like odor in breath)",
+            "Vamih (nausea and vomiting)",
+            "Upadrava: Daurbalya, Shwasa, Kasa, Jwara, Panduta (anemia), Daha, Murchha",
+            "नाक, मुंह या शरीर के अन्य भागों से खून आना",
+            "सांस में लोहे जैसी गंध आना",
+            "ठंडी चीजों की तीव्र इच्छा और कमजोरी"
+        ],
+        "modern_markers": [
+            "Thrombocytopenia (Platelet count <150,000/µL)",
+            "Low Hemoglobin (Hb) & Hematocrit",
+            "Prolonged PT/INR & aPTT",
+            "Prolonged Bleeding Time (BT) or Clotting Time (CT)"
+        ],
+        "chikitsa": [
+            {
+                "formulation": "Vasa Ghrita",
+                "dosage": "10-12 g BD with honey & lukewarm water",
+                "citation": "Charaka Samhita, Chikitsa Sthana 4/88",
+                "contraindications": [
+                    "ama_avastha",
+                    "severe_kapha_congestion"
+                ]
+            },
+            {
+                "formulation": "Durvadi Ghrita",
+                "dosage": "10-12 g BD before meals with milk or water",
+                "citation": "Charaka Chikitsa 4; Bhaishajya Ratnavali",
+                "contraindications": [
+                    "acute_indigestion",
+                    "agnimandya",
+                    "hyperlipidemia"
+                ]
+            },
+            {
+                "formulation": "Kamadudha Rasa (Plain)",
+                "dosage": "250 mg BD before meals with cold milk or water",
+                "citation": "Rasayoga Sagara, Raktapitta Adhikara",
+                "contraindications": [
+                    "severe_constipation",
+                    "hypercalcemia"
+                ]
+            },
+            {
+                "formulation": "Chandrakala Rasa",
+                "dosage": "250 mg BD with Draksha kwatha or cold water",
+                "citation": "Yogaratnakara, Raktapitta Chikitsa",
+                "contraindications": [
+                    "pregnancy",
+                    "severe_vataja_chills"
+                ]
+            },
+            {
+                "formulation": "Lodhra + Madhuka Kalka",
+                "dosage": "Local nasal application (Nasya / Lepa) for epistaxis",
+                "citation": "Charaka Samhita, Chikitsa Sthana 4",
+                "contraindications": [
+                    "deep_structural_nasal_trauma"
+                ]
+            }
+        ],
+        "pathya": [
+            "Old Shali, Shashtika, Nivara, Priyangu; Mudga, Masura, Adhaki soup",
+            "Patola, Nimba, Dadima, Kharjura, Mridvika",
+            "Usheera-Chandana cooled water, Sheetasnana"
+        ],
+        "apathya": [
+            "Ushna (hot), Teekshna, Amla (sour), Lavana (salty), Katu (pungent), Kshara, Viruddha Ahara",
+            "Sun/fire exposure (Atapa), anger (Krodha), strenuous exercise, Diwaswapna, Vega-dharana"
+        ],
+        "is_asadhya": true,
+        "asadhya_note": "Urdhvaga (Ekamarga) is Sadhya; Adhoga is Yapya; Ubhayaga (bleeding from both pathways), Sannipataja, Kunapagandhi blood, or Lohitaksha (seeing everything red) are Asadhya / Fatal (Immediate Emergency Referral required)."
+    },
+    {
+        "id": "vyadhi_006",
+        "vyadhi_name": "Gulma (Abdominal Lump / Phantom Tumor / IBS / Peptic Ulcer)",
+        "sanskrit_name": "गुल्म",
+        "samhita": "Madhava Nidana & Charaka Samhita",
+        "sthana": "Nidana (Ma.Ni.) / Chikitsa Sthana (Ca. & A.H.)",
+        "adhyaya": "Adhyaya 28 (Ma.Ni.) / Adhyaya 5 (Ca.Chi.) / Adhyaya 14 (A.H.Chi.)",
+        "shloka_no": "Ma.Ni. 28/5, 7-8, 10, 12-20",
+        "shloka_text": "अरुचिः कृच्छ्रविण्मूत्रवातत्वमान्त्रकूजनम्। आनाहश्चोर्ध्ववातत्वं सर्वगुल्मेषु लक्षयेत्॥",
+        "lakshanas": [
+            "Aruchi (anorexia / loss of taste)",
+            "Krichchhra-vin-mutra-vatatvam (difficulty passing stool, urine, and flatus)",
+            "Antrakujana (intestinal gurgling sounds)",
+            "Anaha (abdominal distension and constipation)",
+            "Urdhvavatatva (upward Vata causing belching or vomiting)",
+            "Vataja: changing location/shape of pain, dryness of mouth/throat, chills, pain worsens after digestion and relieves after eating",
+            "Pittaja: fever, excessive thirst, sweating, burning, severe pain during digestion, extreme tenderness like an ulcer (Vranavat sparshasahah)",
+            "Kaphaja: feeling covered in wet cloth (Staimitya), chills, lethargy, cough, cold/hard/elevated mass with mild pain",
+            "Sannipataja: excruciating pain, stone-like hard mass (Ashmavat), rapid suppuration, severe debility",
+            "Rakta Gulma (women only): painful burning uterine mass mimicking pregnancy without fetal movement (Na spandate)",
+            "पेट में गांठ या गोला महसूस होना",
+            "पेट फूलना, कब्ज और आंत्रकूजन"
+        ],
+        "modern_markers": [
+            "USG Abdomen & Pelvis (palpable mass / uterine fibroids / ovarian cyst)",
+            "CBC, ESR & CRP",
+            "Plain X-Ray Abdomen Erect / CECT Abdomen",
+            "Upper GI Endoscopy, Serum Amylase & Lipase",
+            "Urine / Serum Beta-hCG (mandatory in Rakta Gulma to rule out pregnancy)",
+            "Tumor Markers (CEA, CA 19-9) in suspected Sannipataja Gulma"
+        ],
+        "chikitsa": [
+            {
+                "formulation": "Hingwashtaka Churna",
+                "dosage": "1-3 g BD before meals with first morsel of rice + ghrita or warm water",
+                "citation": "Ashtanga Hridaya, Chikitsa Sthana 14/35 (Gulma Chikitsa)",
+                "contraindications": [
+                    "pitta_vidaha",
+                    "gastric_ulcer"
+                ]
+            },
+            {
+                "formulation": "Shankha Vati",
+                "dosage": "250 mg BD after food with warm water or buttermilk",
+                "citation": "Bhaishajya Ratnavali, Agnimandya / Gulma Chikitsa",
+                "contraindications": [
+                    "hyperacidity_acute",
+                    "pregnancy"
+                ]
+            },
+            {
+                "formulation": "Hinguvachadi Churna",
+                "dosage": "3-5 g BD with warm water or takra before meals",
+                "citation": "Ashtanga Hridaya, Chikitsa Sthana 14/31-33 (Gulma Chikitsa)",
+                "contraindications": [
+                    "acute_pitta_ulcer",
+                    "pregnancy"
+                ]
+            },
+            {
+                "formulation": "Sukumara Ghrita",
+                "dosage": "10-15 ml OD/BD with warm milk on empty stomach (in Rakta Gulma strictly after 10th month / ruling out pregnancy)",
+                "citation": "Ashtanga Hridaya Chi. 14/8-12; Charaka Chi. 5/172-182",
+                "contraindications": [
+                    "ama_avastha",
+                    "kapha_aggravation",
+                    "confirmed_or_suspected_pregnancy"
+                ]
+            },
+            {
+                "formulation": "Kankayana Vati",
+                "dosage": "500 mg BD with warm water, madya, or Gomutra (Kaphaja)",
+                "citation": "Bhaishajya Ratnavali, Gulmarogadhikara 32/68-74",
+                "contraindications": [
+                    "pitta_bleeding",
+                    "pitta_vidaha",
+                    "pregnancy"
+                ]
+            },
+            {
+                "formulation": "Avipattikara Churna",
+                "dosage": "3-6 g HS or BD with cold water (Pittaja Gulma)",
+                "citation": "Bhaishajya Ratnavali, Amlapitta Chikitsa 56/24-28",
+                "contraindications": [
+                    "diarrhea",
+                    "severe_dehydration"
+                ]
+            },
+            {
+                "formulation": "Tikta / Mahatikta Ghrita",
+                "dosage": "10 ml OD with lukewarm milk (Pittaja Gulma)",
+                "citation": "Charaka Samhita, Chikitsa Sthana 5/114",
+                "contraindications": [
+                    "ama_indigestion",
+                    "kapha_congestion"
+                ]
+            },
+            {
+                "formulation": "Trikatu Churna / Yavakshara",
+                "dosage": "Trikatu 1-2 g BD or Yavakshara 250-500 mg BD with warm water (Kaphaja Gulma)",
+                "citation": "Charaka Samhita, Chikitsa Sthana 5/137",
+                "contraindications": [
+                    "pitta_ulcer",
+                    "hyperacidity",
+                    "bleeding_disorders"
+                ]
+            }
+        ],
+        "pathya": [
+            "Purana Shali (old rice), Yava (barley), Mudga Yusha, Kulattha, Peya/Vilepi, lukewarm water",
+            "Vataja: Jangala Mamsa Rasa, Lashuna, Eranda Taila, Snigdha-Ushna Ahara",
+            "Pittaja: Godugdha, Ikshu, Draksha, Patola, Parpataka, Shita-Madhura-Tikta Ahara",
+            "Kaphaja: Takra with Trikatu, Ushna-Laghu-Ruksha Ahara"
+        ],
+        "apathya": [
+            "Vegadharana (suppression of urges), Diwaswapna (daytime sleep), Guru-Abhishyandi & Viruddha Ahara",
+            "Vataja: Ruksha-Shita Ahara, Ativyayama, Ratrijagarana",
+            "Pittaja: Vidahi, Amla, Lavana, Katu, Madya, Atapa Sevana, Krodha",
+            "Kaphaja: Dadhi, Pishtanna, Snigdha-Shita-Guru Ahara, sedentary habits",
+            "Rakta Gulma: Premature intervention before 10th month without ruling out pregnancy"
+        ],
+        "is_asadhya": true,
+        "asadhya_note": "Sannipataja/Tridoshaja Gulma and terminal Gulma (tortoise-shell bulge Kurma ivonnata, dilated veins Siranaddha, continuous fever, dyspnea, anasarca) are Asadhya (Palliative care / Specialist referral only). In Rakta Gulma, strictly rule out pregnancy (Beta-hCG) before treatment."
+    },
+    {
+        "id": "vyadhi_007",
+        "vyadhi_name": "Kushta Roga — Sapta Mahakushta (Chronic Dermatoses / Psoriasis / Leprosy / Dermatophytosis)",
+        "sanskrit_name": "कुष्ठ रोग (महाकुष्ठ)",
+        "samhita": "Charaka Samhita & Madhava Nidana",
+        "sthana": "Chikitsa Sthana (Ca.) / Nidana (Ma.Ni.)",
+        "adhyaya": "Adhyaya 7 (Ca.Chi.) / Adhyaya 49 (Ma.Ni.)",
+        "shloka_no": "Ca.Chi. 7/10-16; Ma.Ni. 49/10-16, 19b, 36",
+        "shloka_text": "कृष्णारुणकपालाभं यद्रूक्षं परुषं तनु। कापालं तोदबहुलं तत्कुष्ठं विषमं स्मृतम्॥",
+        "lakshanas": [
+            "Kapala (Vata): blackish-red lesions like broken earthen pot, dry, rough, thin, severe pricking pain",
+            "Udumbara (Pitta): ripe fig-like lesions, burning, redness, itching, pain, tawny/pinkish hairs",
+            "Mandala (Kapha): white/red round elevated coalescent patches, fixed, moist, oily",
+            "Rishyajihva (Vata-Pitta): rough like black deer tongue, red borders, blackish center, painful",
+            "Pundarika (Kapha-Pitta): lotus-petal like patches, whitish center, red edges, elevated, redness",
+            "Sidhma (Vata-Kapha): white/coppery thin patches on chest shedding dust-like scales on rubbing",
+            "Kakana (Tridosha): red-and-black Gunja-seed color, suppuration/pus, excruciating pain",
+            "Dadru (Kapha-Pitta): elevated circular patches with intense itching and reddish papules",
+            "त्वचा पर लाल, सफेद या काले धब्बे",
+            "खुजली, जलन और पपड़ी झड़ना"
+        ],
+        "modern_markers": [
+            "Slit-Skin Smear (AFB) for M. leprae (Hansen's disease)",
+            "KOH Mount & Fungal Culture (septate hyphae / dermatophytosis)",
+            "Skin Biopsy / Histopathology (hyperkeratosis, parakeratosis, Munro microabscesses for psoriasis)",
+            "Elevated ESR, CRP, IgE, and eosinophilia"
+        ],
+        "chikitsa": [
+            {
+                "formulation": "Khadirarishta",
+                "dosage": "15-20 ml BD after food with equal water",
+                "citation": "Bhaishajya Ratnavali, Kushta Chikitsa",
+                "contraindications": [
+                    "acute_gastritis",
+                    "active_peptic_ulcer",
+                    "alcohol_intolerance"
+                ]
+            },
+            {
+                "formulation": "Mahamanjishthadi Kwatha",
+                "dosage": "20 ml BD with equal lukewarm water",
+                "citation": "Sharangdhara Samhita, Madhyama Khanda A.2",
+                "contraindications": [
+                    "severe_dehydration",
+                    "acute_diarrhoea"
+                ]
+            },
+            {
+                "formulation": "Gandhaka Rasayana",
+                "dosage": "250-500 mg (1-2 tabs) BD with lukewarm water or milk",
+                "citation": "Yogaratnakara, Kushta Chikitsa",
+                "contraindications": [
+                    "sulfur_hypersensitivity",
+                    "severe_renal_impairment"
+                ]
+            },
+            {
+                "formulation": "Mahatiktaka Ghrita",
+                "dosage": "10-12 g BD before meals with lukewarm water",
+                "citation": "Charaka Samhita, Chikitsa Sthana 7/144-150",
+                "contraindications": [
+                    "ama_avastha",
+                    "severe_hyperlipidemia"
+                ]
+            },
+            {
+                "formulation": "Tuvaraka / Marichyadi Taila",
+                "dosage": "External application (Abhyanga) on affected patches",
+                "citation": "Sushruta Chikitsa 13; Bhaishajya Ratnavali",
+                "contraindications": [
+                    "open_weeping_suppurating_ulcers",
+                    "sapaka"
+                ]
+            }
+        ],
+        "pathya": [
+            "Old Shali/Shashtika rice, Yava (barley), Godhuma (wheat), Mudga (green gram), Masura",
+            "Patola, Nimba, Karavellaka, Amalaki, Triphala, Khadira-water"
+        ],
+        "apathya": [
+            "Viruddha Ahara (fish with milk), Dadhi (curd), Masha (black gram), Mulaka (radish), Tila, Guda (jaggery)",
+            "Excess Lavana (salt), Amla (sour), Ati-snigdha/guru food, Diwaswapna, suppressing vomiting (Vega-dharana), post-meal exercise/sun"
+        ],
+        "is_asadhya": true,
+        "asadhya_note": "Udumbara & Sidhma are Sadhya; Mandala is Kricchra; Rishyajihva & Pundarika are Yapya; Kakana Kushta (Tridosha / Sannipataja with suppuration) is Asadhya (Naiva sidhyati)."
+    },
+    {
+        "id": "vyadhi_008",
+        "vyadhi_name": "Kasa (Cough / Bronchitis / Pulmonary Tuberculosis)",
+        "sanskrit_name": "कास",
+        "samhita": "Madhava Nidana & Charaka Samhita",
+        "sthana": "Nidana (Ma.Ni.) / Chikitsa Sthana (Ca.)",
+        "adhyaya": "Adhyaya 11 (Ma.Ni.) / Adhyaya 18 (Ca.Chi.)",
+        "shloka_no": "Ma.Ni. 11/4-7, 9-11, 13",
+        "shloka_text": "पूर्वरूपं भवेत्तेषां शूकपूर्णगलास्यता। कण्ठे कण्डुश्च भोज्यानामवरोधश्च जायते॥",
+        "lakshanas": [
+            "Purvarupa: pricking thorn-like feel in throat/mouth (Shukapurnagalasyata), throat itching (Kanthe kandu), difficulty swallowing",
+            "Vataja Kasa: continuous dry cough (Shushka kasa), cracked/hoarse voice (Bhinna svara), pain in chest, temples, head, flanks",
+            "Pittaja Kasa: chest and body burning (Urovidaha), fever, dry mouth, bitter taste, excessive thirst, yellow/bitter bilious vomiting",
+            "Kaphaja Kasa: productive cough with thick dense sputum (Sandra kapha), sticky coated mouth, heavy body, headache, loss of appetite",
+            "Kshataja Kasa: dry cough progressing to blood-mixed sputum (hemoptysis / Sashonita), needle-like chest pain, tender thorax, pigeon-like cooing sound (Paravata ivakujan)",
+            "Kshayaja Kasa: sputum mixed with blood and pus (Rudhiram sapuyam), severe muscle wasting (Prakshina mamsa), fever, burning, profound weakness (Pranakshaya)",
+            "सूखी या बलगम वाली खांसी",
+            "खांसी में खून या मवाद आना",
+            "गले में खराश और सीने में दर्द या जलन"
+        ],
+        "modern_markers": [
+            "Chest X-Ray / HRCT Thorax (bronchial wall thickening, cavitary lesions)",
+            "Sputum AFB / CBNAAT (GeneXpert) & Sputum Culture / Gram stain",
+            "CBC (leukocytosis, eosinophilia, low Hb), Elevated ESR & CRP",
+            "Coagulation profile & Low BMI / Hypoalbuminemia (in Kshayaja)"
+        ],
+        "chikitsa": [
+            {
+                "formulation": "Kantakari Ghrita",
+                "dosage": "10-12 g BD with warm milk or lukewarm water (Vataja Kasa)",
+                "citation": "Charaka Samhita, Chikitsa 18",
+                "contraindications": [
+                    "ama_avastha",
+                    "acute_kapha_excess"
+                ]
+            },
+            {
+                "formulation": "Agastya Haritaki Rasayana",
+                "dosage": "10-12 g BD after food with warm water (Vataja Kasa)",
+                "citation": "Charaka Samhita, Chikitsa 18",
+                "contraindications": [
+                    "atisara",
+                    "acute_pitta"
+                ]
+            },
+            {
+                "formulation": "Vasavaleha",
+                "dosage": "10-12 g BD with lukewarm water or milk (Pittaja Kasa)",
+                "citation": "Bhaishajya Ratnavali, Kasarogadhikara",
+                "contraindications": [
+                    "diabetes_mellitus"
+                ]
+            },
+            {
+                "formulation": "Sitopaladi Churna",
+                "dosage": "3-6 g BD/TDS with honey or ghee (Pittaja Kasa)",
+                "citation": "Sharangdhara Samhita, Madhyama Khanda, A.6",
+                "contraindications": [
+                    "uncontrolled_diabetes"
+                ]
+            },
+            {
+                "formulation": "Kantakari Avaleha",
+                "dosage": "10-12 g BD with lukewarm water (Kaphaja Kasa)",
+                "citation": "Sharangdhara Samhita, Madhyama Khanda, A.8",
+                "contraindications": [
+                    "hyperacidity",
+                    "diabetes_mellitus"
+                ]
+            },
+            {
+                "formulation": "Marichadi Gutika",
+                "dosage": "1-2 tabs (250-500 mg) chewed TDS (Kaphaja Kasa)",
+                "citation": "Bhaishajya Ratnavali, Kasarogadhikara",
+                "contraindications": [
+                    "gastric_ulcer",
+                    "acute_pitta"
+                ]
+            },
+            {
+                "formulation": "Pippalyadi Leha & Vasa Ghrita",
+                "dosage": "Pippalyadi 5-10 g BD with honey/ghee; Vasa Ghrita 10-15 ml BD with warm milk (Kshataja Kasa)",
+                "citation": "Charaka Samhita, Chikitsa 18",
+                "contraindications": [
+                    "massive_hemoptysis",
+                    "ama_avastha",
+                    "severe_dyslipidemia"
+                ]
+            },
+            {
+                "formulation": "Chyawanprasha Avaleha & Dvipanchamuladi Ghrita",
+                "dosage": "Chyawanprasha 10-12 g BD; Ghrita 10-15 ml BD with warm milk (Kshayaja Kasa)",
+                "citation": "Charaka Samhita, Chikitsa 1.1 & 18",
+                "contraindications": [
+                    "uncontrolled_diabetes",
+                    "acute_diarrhea",
+                    "mandagni_without_deepana"
+                ]
+            }
+        ],
+        "pathya": [
+            "Vataja: Snigdha-Ushna diet, Peya, Yusha, warm milk",
+            "Pittaja: Cooling Madhura foods, Draksha, Amalaki, Purana Sarpi",
+            "Kaphaja: Light warm Katu-Tikta foods, Yava, Mudga Yusha, ginger, black pepper, Tulsi, steam inhalation",
+            "Kshataja & Kshayaja: Brimhana & Rasayana diet, Aja Kshira (goat milk), Shashtika Shali, nourishing Mamsarasa"
+        ],
+        "apathya": [
+            "Vataja: Dry/cold foods, fasting, over-exertion, Vegadharana",
+            "Pittaja: Spicy/sour/salty/fried foods, sun exposure, anger, hot beverages",
+            "Kaphaja: Dadhi (curd), heavy/oily/cold foods, ice cream, Diwaswapna, dust/smoke",
+            "Kshataja & Kshayaja: Heavy lifting, excessive exertion, irregular meals, Viruddhahara, fasting"
+        ],
+        "is_asadhya": true,
+        "asadhya_note": "Vataja, Pittaja & Kaphaja Kasa are Sadhya; Kshataja is Yapya/early curable; Kshayaja Kasa (blood + pus sputum, muscle wasting, Pranakshaya) is Bhrisha Dushchikitsya / Asadhya in weak patients (Immediate specialist/TB evaluation required)."
+    },
+    {
+    "id": "vyadhi_009",
+    "vyadhi_name": "Kshudra Kushtha (11 Minor Dermatoses — Psoriasis, Eczema, Tinea, Scabies, Pemphigus)",
+    "sanskrit_name": "क्षुद्र कुष्ठ",
+    "samhita": "Madhava Nidana",
+    "sthana": "Nidana Sthana",
+    "adhyaya": "Adhyaya 49",
+    "shloka_no": "Shloka 17-22",
+    "shloka_text": "अस्वेदनं महावास्तु यन्मत्स्यशकलोपमम्। तदेककुष्ठं चर्माख्यं बहलं हस्तिचर्मवत्॥ सकण्डूः पिडका श्यावा बहुस्रावा विचर्चिका॥",
+    "lakshanas": [
+      "Ekakushtha (Vata-Kapha): absence of sweating (Asvedanam), extensive area (Mahavastu), fish-like scales (Matsyashakalopamam)",
+      "Charmakhya (Vata-Kapha): extraordinarily thick, rough, hard skin like elephant hide (Hasticarmavat)",
+      "Kitibha (Vata-Kapha): blackish-brown (Shyavam), rough like scar tissue (Kinakharasparsham), hard and coarse",
+      "Vaipadika (Vata-Kapha): painful cracks and fissures on palms and soles (Pani-pada Sphutanam, Tivra Vedanam)",
+      "Alasaka (Vata-Kapha): reddish nodular lumps (Gandaih Citam) with intense itching",
+      "Dadru (Pitta-Kapha): elevated circular red itchy patches studded with papules (ringworm)",
+      "Charmadala (Pitta-Kapha): red, itchy blisters/pustules that burst or peel away, extremely tender to touch",
+      "Pama & Kacchu (Pitta-Kapha): plentiful small whitish/red/black pustules with severe itching; Kacchu on hands/buttocks with burning",
+      "Visphota (Pitta-Kapha): thin-skinned whitish-red or bluish-red blisters (Tanutvacah)",
+      "Shataru (Pitta-Kapha): numerous small non-healing reddish/blackish ulcers with intense burning and pain",
+      "Vicharchika (Kapha): blackish-brown papules with severe itching and profuse watery/sticky discharge (Bahusrava)",
+      "त्वचा पर मछली जैसे छिलके या हाथी की खाल जैसा मोटापन",
+      "हाथ-पैरों की फटी एड़ियां और हथेलियां",
+      "दाद, खाज, खुजली, फफोले और गीला एक्जिमा"
+    ],
+    "modern_markers": [
+      "Plaque / Palmoplantar Psoriasis (Positive Auspitz sign, Candle-grease sign, Koebner phenomenon, PASI)",
+      "Tinea Corporis / Cruris (10% KOH mount showing septate branching hyphae)",
+      "Scabies (Dermoscopy: Sarcoptes scabiei burrows / delta-wing sign, eosinophilia)",
+      "Bullous Pemphigoid / Pemphigus (Positive Nikolsky sign, Tzanck smear, DIF)",
+      "Atopic / Contact Dermatitis & Lichen Planus (Elevated Serum IgE, Patch Test, Wickham's striae, Skin Biopsy)",
+      "Multiple Ecthyma / Ulcers (Ulcer swab culture, HbA1c, FBS, ANCA)"
+    ],
+    "chikitsa": [
+      {
+        "formulation": "Panchatikta Ghrita & Aragvadhadi Kashaya",
+        "dosage": "Ghrita 15 ml BD empty stomach; Kashaya 20 ml BD before meals (Ekakushtha)",
+        "citation": "Bhaishajya Ratnavali 54/255; Ashtanga Hridaya Sutrasthana 15/17",
+        "contraindications": ["mandagni", "ama", "acute_diarrhoea"]
+      },
+      {
+        "formulation": "Arogyavardhini Vati & Marichyadi Taila",
+        "dosage": "250 mg (1-2 tabs) BD after food; Taila local application BD (Kitibha)",
+        "citation": "Rasaratna Samucchaya 20/87; Bhaishajya Ratnavali 54/292",
+        "contraindications": ["pregnancy", "severe_renal_hepatic_failure", "acute_weeping_lesions"]
+      },
+      {
+        "formulation": "Kaishore Guggulu & Jatyadi Taila / Ghrita",
+        "dosage": "500 mg (2 tabs) BD after meals; Jatyadi local application BD (Vaipadika)",
+        "citation": "Bhaishajya Ratnavali 29/104; Sharangdhara Madhyama 9/168",
+        "contraindications": ["pregnancy", "acute_gastritis"]
+      },
+      {
+        "formulation": "Khadirarishta & Haridra Khanda",
+        "dosage": "Khadirarishta 15-20 ml BD; Haridra Khanda 5 g BD (Alasaka)",
+        "citation": "Bhaishajya Ratnavali 54/365 & 55/12",
+        "contraindications": ["hyperacidity", "uncontrolled_diabetes", "acute_biliary_obstruction"]
+      },
+      {
+        "formulation": "Gandhak Rasayana & Chakramarda Lepa",
+        "dosage": "250 mg BD after food; Chakramarda topical paste BD (Dadru)",
+        "citation": "Yogaratnakara; Charaka Chikitsa 7/126",
+        "contraindications": ["acute_pitta_vriddhi", "broken_oozing_skin"]
+      },
+      {
+        "formulation": "Mahamanjishthadi Kwatha & Shatadhauta Ghrita",
+        "dosage": "Kwatha 20 ml BD before meals; Shatadhauta external cooling application (Charmadala)",
+        "citation": "Sharangdhara Madhyama 2/137; Charaka Chikitsa 21/80",
+        "contraindications": ["pregnancy_first_trimester", "dehydration", "deep_purulent_wounds"]
+      },
+      {
+        "formulation": "Triphala Guggulu & Gandhakadi Malahara",
+        "dosage": "2 tabs BD with Nimba Kwatha; Malahara thin layer BD (Pama/Kacchu)",
+        "citation": "Sharangdhara Madhyama 7/82; Bhaishajya Ratnavali",
+        "contraindications": ["pregnancy", "severe_vata_vriddhi", "deep_open_fissures"]
+      },
+      {
+        "formulation": "Patoladi Kashaya & Kamdudha Ras (Muktayukta)",
+        "dosage": "Kashaya 20 ml BD; Kamdudha 250 mg BD with Guduchi Satva (Visphota)",
+        "citation": "Ashtanga Hridaya Sutrasthana 15/15; Rasatantra Sara",
+        "contraindications": ["severe_vataja_emaciation", "ajeerna_kapha_ama"]
+      },
+      {
+        "formulation": "Sarivadyasava & Panchavalkala Kwatha",
+        "dosage": "Sarivadyasava 15-20 ml BD; Kwatha wash + Yashtimadhu Ghrita dressing (Shataru)",
+        "citation": "Bhaishajya Ratnavali; Sushruta Chikitsa 1/115",
+        "contraindications": ["uncontrolled_hyperglycemia", "active_profuse_arterial_bleeding"]
+      },
+      {
+        "formulation": "Nimbadi Kashaya & Karanja Taila",
+        "dosage": "Kashaya 20 ml BD before meals; Karanja Taila external after drying exudate (Vicharchika)",
+        "citation": "Bhaishajya Ratnavali 54/48; Charaka Chikitsa 7/95",
+        "contraindications": ["pregnancy", "severe_vataja_emaciation", "acute_anaphylactic_flare"]
+      }
+    ],
+    "pathya": [
+      "Old Shali rice, Purana Yava (barley), Mudga (green gram), Masoor dal",
+      "Tikta vegetables: Patola, Nimba, Karavellaka, Amalaki, Triphala, Khadira-water",
+      "Loose cotton clothing, strict personal hygiene, Nimba-patra bath"
+    ],
+    "apathya": [
+      "Viruddha Ahara (milk + fish/salt), Dadhi (curd), Masha (black gram), Mulaka, Tila, Guda (jaggery), fermented/fried foods",
+      "Excess Lavana (salt), Amla (sour), Katu (spicy), Kleda-vardhaka sweets",
+      "Divaswapna (daytime sleep), Vega-dharana, tight synthetic clothes, harsh detergents, scratching"
+    ],
+    "is_asadhya": false,
+    "asadhya_note": "All 11 Kshudra Kushthas are generally Sadhya / manageable with classical Shodhana, Shamana, and strict Pathya-Apathya."
+  },
+  {
+    "id": "vyadhi_010",
+    "vyadhi_name": "Rajayakshma (Shosha / Kshaya / Pulmonary Tuberculosis)",
+    "sanskrit_name": "राजयक्ष्मा (शोष / क्षय)",
+    "samhita": "Madhava Nidana & Charaka Samhita",
+    "sthana": "Nidana Sthana (Ma.Ni.) / Chikitsa Sthana (Ca.)",
+    "adhyaya": "Adhyaya 10 (Ma.Ni.) / Adhyaya 8 (Ca.Chi.)",
+    "shloka_no": "Ma.Ni. 10/3-20",
+    "shloka_text": "अंसपार्श्वभितापश्च सन्तापः करपादयोः। ज्वरः सर्वाङ्गश्चेति लक्षणं राजयक्ष्मणः॥",
+    "lakshanas": [
+      "Samanya: burning/pain in shoulders and flanks (Amsa-Parshva Abhitapa), burning in palms and soles (Karapada Santapa), generalized fever (Sarvanga Jwara)",
+      "Shadrupa (6 major): severe anorexia (Bhaktadvesha), fever (Jwara), dyspnea (Shwasa), cough (Kasa), hemoptysis / blood in sputum (Shonitadarshana), hoarseness of voice (Swarabheda)",
+      "Ekadasharupa (11 symptoms): Vata (Swarabheda, Shula, Amsa-Parshva Sankocha); Pitta (Jwara, Daha, Atisara, Raktasya Agama); Kapha (Shirasa Paripurnatva, Abhaktachhanda, Kasa, Kanthasya Uddhvamsa)",
+      "Purvarupa: breathlessness, body ache, excessive phlegm, dry palate, vomiting, weak digestion, rhinitis, bright white eyes (Shuklekshana)",
+      "Sapta Shosha: wasting/emaciation due to excessive exertion, grief, old age, chronic ulcers, or chest trauma (Urahkshata with foul blood-streaked sputum)",
+      "कंधों, पसलियों, हथेलियों और तलवों में जलन",
+      "लगातार बुखार, खांसी, बलगम में खून आना और आवाज बैठना",
+      "तेजी से वजन और मांस का कम होना (क्षय)"
+    ],
+    "modern_markers": [
+      "Sputum AFB Positive (Ziehl-Neelsen)",
+      "CBNAAT / GeneXpert MTB Positive",
+      "Chest X-Ray (Infiltrates / Cavitation)",
+      "Elevated ESR",
+      "Mantoux / IGRA Positive"
+    ],
+    "chikitsa": [
+      {
+        "formulation": "Sitopaladi Churna",
+        "dosage": "3 g TDS after food with honey",
+        "citation": "Charaka Samhita, Chikitsa Sthana, A.8, S.103-104",
+        "contraindications": ["uncontrolled_diabetes_mellitus"]
+      },
+      {
+        "formulation": "Drakshavaleha",
+        "dosage": "10 g BD after food with lukewarm milk",
+        "citation": "Clinical Practice (J. Ayu. Int. Med. Sci., 2025)",
+        "contraindications": ["acute_ama", "severe_agnimandya"]
+      },
+      {
+        "formulation": "Chyawanprasha",
+        "dosage": "10-12 g OD/BD with lukewarm milk",
+        "citation": "Charaka Samhita, Chikitsa Sthana, A.1-1 (Rasayana)",
+        "contraindications": ["severe_agnimandya", "acute_febrile_ama"]
+      },
+      {
+        "formulation": "Mild Shodhana (Sneha-yukta Vamana / Virechana)",
+        "dosage": "Only if Bahudosha and adequate physical strength (Bala)",
+        "citation": "Charaka Samhita, Chikitsa Sthana, A.8",
+        "contraindications": ["drastic_karshana", "non_unctuous_virechana", "mamsa_bala_kshaya"]
+      }
+    ],
+    "pathya": [
+      "Old barley (Yava), wheat, Shali & Shashtika rice, Mudga, Kulattha (horse gram)",
+      "Goat's milk, old ghee, Jangala Mamsa Rasa (meat soup), Mulaka soup, lukewarm water",
+      "Pranayama, brisk walking (Chankramana), light exercise (Laghu Vyayama)"
+    ],
+    "apathya": [
+      "Brinjal, bitter gourd, Bilva phala, excessive citrus fruits, Rajika, Vidahi & Ruksha meals",
+      "Suppression of natural urges (Vegasandharana), excessive sexual indulgence, hard exercise, anger, Diwaswapna"
+    ],
+    "is_asadhya": true,
+    "asadhya_note": "Treatable if patient retains adequate muscle mass (Mamsa) and strength (Bala) (MN 10/10). Becomes Asadhya (Emergency/Specialist TB Referral) with Mamsa-Bala Kshaya, persistent diarrhea, scrotal/abdominal edema (Shunamushkodaram), or gasping respiration (Urdhvashwasa)."
+  }
+]
