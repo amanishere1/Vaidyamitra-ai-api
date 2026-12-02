@@ -2,10 +2,12 @@
 ingest.py — VaidyaMitra corpus ingestion pipeline
 ==================================================
 Loads data/samhita_corpus.json, generates multilingual-e5-small embeddings,
-and upserts everything into a local Qdrant embedded database with full metadata:
-  (id, vyadhi_name, sanskrit_name, samhita, sthana, adhyaya, shloka_no,
-   shloka_text, lakshanas, modern_markers, chikitsa, pathya, apathya,
-   is_asadhya, asadhya_note).
+and upserts everything into a local Qdrant embedded database with full Diagnostic,
+Examination & Red-Flag Triage CDSS metadata:
+  (id, vyadhi_name, sanskrit_name, pratyatma_lakshana, pradhana_dosha,
+   samhita, sthana, adhyaya, shloka_no, shloka_text, samhita_perspectives,
+   lakshanas, subtypes_summary, modern_markers, examinations,
+   is_asadhya, asadhya_note, emergency_red_flags).
 
 Usage:
     python backend/ingest.py
@@ -19,7 +21,6 @@ import argparse
 import json
 import logging
 import os
-import sys
 from pathlib import Path
 
 # Prevent OpenBLAS/OpenMP memory allocation errors on Windows
@@ -68,27 +69,108 @@ def resolve_corpus_path(given_path: str | Path) -> Path:
     )
 
 
+def normalize_samhita_perspectives(entry: dict) -> dict:
+    """
+    Ensure every Vyadhi returns structured samhita_perspectives for
+    charaka, sushruta, and madhava_nidana without breaking older entries.
+    """
+    existing = entry.get("samhita_perspectives")
+    if isinstance(existing, dict) and existing:
+        out = {}
+        for key in ("charaka", "sushruta", "madhava_nidana"):
+            raw = existing.get(key)
+            if isinstance(raw, dict):
+                out[key] = {
+                    "available": bool(raw.get("available", True)),
+                    "citation": raw.get("citation", "Not in current PDF extract"),
+                    "shloka": raw.get("shloka", "Not in current PDF extract"),
+                    "clinical_focus": raw.get("clinical_focus", "Not detailed in current corpus entry."),
+                }
+            else:
+                out[key] = {
+                    "available": False,
+                    "citation": "Not in current PDF extract",
+                    "shloka": "Not in current PDF extract",
+                    "clinical_focus": "Not detailed in current corpus entry.",
+                }
+        return out
+
+    # Graceful fallback mapping from legacy samhita_references
+    legacy = entry.get("samhita_references") or {}
+    fallback_citation = entry.get("citation", "Classical Samhita")
+    fallback_shloka = entry.get("shloka_text", "Not in current PDF extract")
+
+    def _from_legacy(legacy_key: str, default_label: str) -> dict:
+        ref = legacy.get(legacy_key)
+        if isinstance(ref, dict):
+            cit_parts = [ref.get("text", default_label), ref.get("sthana", ""), ref.get("adhyaya", ""), ref.get("verse", "")]
+            citation = ", ".join(p for p in cit_parts if p)
+            return {
+                "available": True,
+                "citation": citation or fallback_citation,
+                "shloka": ref.get("shloka") or fallback_shloka,
+                "clinical_focus": f"Classical diagnostic & clinical nidana features documented in {default_label}.",
+            }
+        return {
+            "available": False,
+            "citation": "Not in current PDF extract",
+            "shloka": "Not in current PDF extract",
+            "clinical_focus": f"Not detailed separately in legacy entry ({default_label}).",
+        }
+
+    return {
+        "charaka": _from_legacy("charaka", "Charaka Samhita"),
+        "sushruta": _from_legacy("sushruta", "Sushruta Samhita"),
+        "madhava_nidana": _from_legacy("madhava", "Madhava Nidana"),
+    }
+
+
+def _flatten_subtypes(subtypes_summary: dict | list | str) -> str:
+    if isinstance(subtypes_summary, dict):
+        parts = []
+        for k, v in subtypes_summary.items():
+            if isinstance(v, list):
+                parts.append(f"{k}: " + ", ".join(str(x) for x in v))
+            else:
+                parts.append(f"{k}: {v}")
+        return "; ".join(parts)
+    if isinstance(subtypes_summary, list):
+        return "; ".join(str(x) for x in subtypes_summary)
+    return str(subtypes_summary or "")
+
+
 def build_passage(entry: dict) -> str:
     """
     Build a rich text passage for embedding.
     intfloat/e5 models expect 'passage: <text>' prefix for indexing documents.
     """
-    lakshanas   = "; ".join(entry.get("lakshanas", []))
-    markers     = "; ".join(entry.get("modern_markers", []))
-    shloka      = entry.get("shloka_text", "")
-    vyadhi      = entry.get("vyadhi_name", "")
-    samhita_ref = (
-        f"{entry.get('samhita','')}, "
-        f"{entry.get('sthana','')}, "
-        f"{entry.get('adhyaya','')}, "
-        f"{entry.get('shloka_no','')}"
+    vyadhi     = entry.get("vyadhi_name", "")
+    sanskrit   = entry.get("sanskrit_name", "")
+    pratyatma  = entry.get("pratyatma_lakshana", "")
+    dosha      = entry.get("pradhana_dosha", "")
+    lakshanas  = "; ".join(entry.get("lakshanas", []))
+    markers    = "; ".join(entry.get("modern_markers", []))
+    subtypes   = _flatten_subtypes(entry.get("subtypes_summary", {}))
+    red_flags  = "; ".join(entry.get("emergency_red_flags", []))
+    shloka     = entry.get("shloka_text", "") or pratyatma
+
+    perspectives = normalize_samhita_perspectives(entry)
+    persp_text = " ".join(
+        p.get("clinical_focus", "")
+        for p in perspectives.values()
+        if p.get("available")
     )
 
     passage = (
-        f"Vyadhi: {vyadhi}. "
+        f"Vyadhi: {vyadhi} ({sanskrit}). "
+        f"Pratyatma Lakshana: {pratyatma}. "
+        f"Dosha-Dushya: {dosha}. "
         f"Lakshanas: {lakshanas}. "
+        f"Subtypes: {subtypes}. "
         f"Modern markers: {markers}. "
-        f"Shloka ({samhita_ref}): {shloka}"
+        f"Samhita Perspectives: {persp_text}. "
+        f"Red Flags: {red_flags}. "
+        f"Shloka: {shloka}"
     )
     return f"passage: {passage}"
 
@@ -157,32 +239,45 @@ def ingest(
     )
     log.info("Collection '%s' created (dim=%d, metric=COSINE).", collection, embed_dim)
 
-    # 4. Upsert points with full metadata as payload
+    # 4. Upsert points with full Diagnosis, Examination & Triage metadata
     points = []
     for idx, (entry, vector) in enumerate(zip(corpus, vectors)):
+        perspectives = normalize_samhita_perspectives(entry)
+        charaka_cit = perspectives.get("charaka", {}).get("citation", "")
+        charaka_shloka = perspectives.get("charaka", {}).get("shloka", "")
+
+        samhita_str = entry.get("samhita") or ", ".join(
+            name for key, name in [
+                ("charaka", "Charaka Samhita"),
+                ("sushruta", "Sushruta Samhita"),
+                ("madhava_nidana", "Madhava Nidana"),
+            ]
+            if perspectives.get(key, {}).get("available")
+        )
+        citation_str = entry.get("citation") or charaka_cit or samhita_str
+        shloka_text = entry.get("shloka_text") or entry.get("pratyatma_lakshana") or charaka_shloka
+
         payload = {
-            "id":               entry.get("id", f"vyadhi_{idx:03d}"),
-            "vyadhi_name":      entry.get("vyadhi_name", ""),
-            "sanskrit_name":    entry.get("sanskrit_name", ""),
-            "samhita":          entry.get("samhita", ""),
-            "sthana":           entry.get("sthana", ""),
-            "adhyaya":          entry.get("adhyaya", ""),
-            "shloka_no":        entry.get("shloka_no", ""),
-            "shloka_text":      entry.get("shloka_text", ""),
-            "lakshanas":        entry.get("lakshanas", []),
-            "modern_markers":   entry.get("modern_markers", []),
-            "chikitsa":         json.dumps(entry.get("chikitsa", []), ensure_ascii=False),
-            "pathya":           entry.get("pathya", []),
-            "apathya":          entry.get("apathya", []),
-            "is_asadhya":       entry.get("is_asadhya", False),
-            "asadhya_note":     entry.get("asadhya_note", ""),
-            # Denormalised citation string for quick display
-            "citation": (
-                f"{entry.get('samhita','')}, "
-                f"{entry.get('sthana','')}, "
-                f"{entry.get('adhyaya','')}, "
-                f"{entry.get('shloka_no','')}"
-            ),
+            "id":                   entry.get("id", f"vyadhi_{idx:03d}"),
+            "vyadhi_name":          entry.get("vyadhi_name", ""),
+            "sanskrit_name":        entry.get("sanskrit_name", ""),
+            "pratyatma_lakshana":   entry.get("pratyatma_lakshana", ""),
+            "pradhana_dosha":       entry.get("pradhana_dosha", ""),
+            "samhita":              samhita_str,
+            "sthana":               entry.get("sthana", ""),
+            "adhyaya":              entry.get("adhyaya", ""),
+            "shloka_no":            entry.get("shloka_no", ""),
+            "shloka_text":          shloka_text,
+            "samhita_perspectives": json.dumps(perspectives, ensure_ascii=False),
+            "samhita_references":   json.dumps(entry.get("samhita_references", {}), ensure_ascii=False),
+            "lakshanas":            entry.get("lakshanas", []),
+            "subtypes_summary":     json.dumps(entry.get("subtypes_summary", {}), ensure_ascii=False),
+            "modern_markers":       entry.get("modern_markers", []),
+            "examinations":         json.dumps(entry.get("examinations", {}), ensure_ascii=False),
+            "is_asadhya":           bool(entry.get("is_asadhya", False)),
+            "asadhya_note":         entry.get("asadhya_note", ""),
+            "emergency_red_flags":  entry.get("emergency_red_flags", []),
+            "citation":             citation_str,
         }
         points.append(
             PointStruct(id=idx, vector=vector.tolist(), payload=payload)
@@ -207,9 +302,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="VaidyaMitra corpus ingestion")
     parser.add_argument("--corpus",      default=CORPUS_PATH,          help="Path to samhita_corpus.json")
     parser.add_argument("--qdrant-path", default=QDRANT_PATH,          help="Local Qdrant storage directory")
-    parser.add_argument("--collection",  default=COLLECTION_NAME,       help="Qdrant collection name")
-    parser.add_argument("--model",       default=EMBED_MODEL,           help="HuggingFace embedding model ID")
-    parser.add_argument("--dim",         default=EMBED_DIM, type=int,   help="Embedding dimension")
+    parser.add_argument("--collection",  default=COLLECTION_NAME,      help="Qdrant collection name")
+    parser.add_argument("--model",       default=EMBED_MODEL,          help="HuggingFace embedding model ID")
+    parser.add_argument("--dim",         default=EMBED_DIM, type=int,  help="Embedding dimension")
     args = parser.parse_args()
 
     ingest(

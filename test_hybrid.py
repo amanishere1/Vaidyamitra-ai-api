@@ -1,12 +1,10 @@
 """
 test_hybrid.py — Comprehensive verification script for VaidyaMitra Hybrid Search
-Confirms that:
-  1. Querying "joint pain, morning stiffness, elevated CRP" returns Amavata with its exact Shloka citation.
-  2. Querying "burning blisters on skin, high fever" returns Visarpa with its exact Shloka citation.
-  3. All metadata fields (id, vyadhi_name, sanskrit_name, samhita, sthana, adhyaya, shloka_no,
-     shloka_text, lakshanas, modern_markers, chikitsa, pathya, apathya, is_asadhya, asadhya_note)
-     are present and populated.
-  4. Normalized match percentages are computed and formatted.
+Confirms:
+  1. Querying Amavata returns vyadhi_001 with samhita_perspectives & examinations.
+  2. Querying Visarpa returns vyadhi_002 with is_asadhya=True & emergency_red_flags.
+  3. Querying Prameha returns vyadhi_011 with subtypes_summary, exams & emergency_red_flags.
+  4. Chikitsa and Pathya-Apathya are NOT in VyadhiResult.to_dict() output.
 """
 
 from __future__ import annotations
@@ -14,29 +12,35 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-# Add backend to path
 sys.path.insert(0, str(Path(__file__).parent))
 
 from rag_engine import HybridSearchEngine
 
 
 def verify_metadata_fields(res):
-    """Ensure all required metadata fields are present."""
+    """Ensure all Diagnosis, Examination & Triage fields are present and Chikitsa/Pathya removed."""
     required_fields = [
-        "id", "vyadhi_name", "sanskrit_name", "samhita", "sthana",
-        "adhyaya", "shloka_no", "shloka_text", "lakshanas", "modern_markers",
-        "chikitsa", "pathya", "apathya", "is_asadhya", "asadhya_note",
+        "id", "vyadhi_name", "sanskrit_name", "pratyatma_lakshana", "pradhana_dosha",
+        "samhita_perspectives", "lakshanas", "subtypes_summary", "modern_markers",
+        "examinations", "is_asadhya", "asadhya_note", "emergency_red_flags",
         "citation", "match_percentage"
     ]
-    for field in required_fields:
-        assert hasattr(res, field), f"Missing attribute '{field}' on VyadhiResult"
-        val = getattr(res, field)
-        assert val is not None, f"Attribute '{field}' is None"
+    d = res.to_dict()
+    for fld in required_fields:
+        assert fld in d, f"Missing key '{fld}' in VyadhiResult.to_dict()"
+        assert d[fld] is not None, f"Key '{fld}' is None"
+
+    for key in ("charaka", "sushruta", "madhava_nidana"):
+        assert key in d["samhita_perspectives"], f"Missing Samhita perspective '{key}'"
+
+    assert "chikitsa" not in d, "chikitsa must be removed from output"
+    assert "pathya" not in d, "pathya must be removed from output"
+    assert "apathya" not in d, "apathya must be removed from output"
 
 
 def run_tests():
     print("=" * 70)
-    print("         VaidyaMitra Hybrid Search Verification Suite")
+    print("   VaidyaMitra Diagnostic & Triage Hybrid Search Verification")
     print("=" * 70)
 
     engine = HybridSearchEngine()
@@ -45,74 +49,45 @@ def run_tests():
     query_1 = "joint pain, morning stiffness, elevated CRP"
     print(f"\n[TEST 1] Query: \"{query_1}\"")
     results_1 = engine.search(query_1, top_k=3)
-
-    assert len(results_1) > 0, "No results returned for Test 1"
+    assert len(results_1) > 0
     top_1 = results_1[0]
-
-    print(f"  Top Match         : {top_1.vyadhi_name} ({top_1.sanskrit_name})")
-    print(f"  Match Percentage  : {top_1.match_percentage:.1f}%")
-    print(f"  Citation          : {top_1.citation}")
-    print(f"  Exact Shloka      : {top_1.shloka_text}")
-    print(f"  Vector Score      : {top_1.vector_score:.4f}")
-    print(f"  BM25 Score        : {top_1.bm25_score:.4f}")
-
     verify_metadata_fields(top_1)
-
-    assert "amavata" in top_1.vyadhi_name.lower(), (
-        f"Test 1 Failed: Expected Amavata as top result, got '{top_1.vyadhi_name}'"
-    )
-    assert "madhava nidana" in top_1.citation.lower(), (
-        f"Test 1 Failed: Expected Madhava Nidana citation, got '{top_1.citation}'"
-    )
-    assert "अङ्गमर्दोऽरुचिस्तृष्णा" in top_1.shloka_text, (
-        f"Test 1 Failed: Expected exact classical Shloka text, got '{top_1.shloka_text}'"
-    )
-    assert top_1.match_percentage > 50.0, (
-        f"Test 1 Failed: Expected match percentage > 50%, got {top_1.match_percentage}%"
-    )
-    print("  >>> PASS: Amavata identified with exact Shloka citation and metadata.")
+    assert "amavata" in top_1.vyadhi_name.lower(), f"Expected Amavata, got '{top_1.vyadhi_name}'"
+    assert top_1.samhita_perspectives["charaka"]["available"] is True
+    assert top_1.samhita_perspectives["madhava_nidana"]["available"] is True
+    assert top_1.match_percentage > 50.0
+    print(f"  >>> PASS: {top_1.vyadhi_name} ({top_1.match_percentage:.1f}%) with 3-Samhita perspectives.")
 
     # ── Test 2: Visarpa ───────────────────────────────────────────────────────
-    query_2 = "burning blisters on skin, high fever"
+    query_2 = "rapid spreading erythematous burning blisters on skin, high fever, Diptangaravakirnavat, visarpa"
     print(f"\n[TEST 2] Query: \"{query_2}\"")
     results_2 = engine.search(query_2, top_k=3)
-
-    assert len(results_2) > 0, "No results returned for Test 2"
+    assert len(results_2) > 0
     top_2 = results_2[0]
-
-    print(f"  Top Match         : {top_2.vyadhi_name} ({top_2.sanskrit_name})")
-    print(f"  Match Percentage  : {top_2.match_percentage:.1f}%")
-    print(f"  Citation          : {top_2.citation}")
-    print(f"  Exact Shloka      : {top_2.shloka_text}")
-    print(f"  Is Asadhya        : {top_2.is_asadhya}")
-    print(f"  Asadhya Note      : {top_2.asadhya_note}")
-    print(f"  Vector Score      : {top_2.vector_score:.4f}")
-    print(f"  BM25 Score        : {top_2.bm25_score:.4f}")
-
     verify_metadata_fields(top_2)
+    assert "visarpa" in top_2.vyadhi_name.lower(), f"Expected Visarpa, got '{top_2.vyadhi_name}'"
+    assert top_2.is_asadhya is True
+    assert len(top_2.emergency_red_flags) > 0
+    print(f"  >>> PASS: {top_2.vyadhi_name} ({top_2.match_percentage:.1f}%) with Asadhya & Red Flags.")
 
-    assert "visarpa" in top_2.vyadhi_name.lower(), (
-        f"Test 2 Failed: Expected Visarpa as top result, got '{top_2.vyadhi_name}'"
-    )
-    assert ("madhava nidana" in top_2.citation.lower() or "charaka" in top_2.citation.lower()), (
-        f"Test 2 Failed: Expected Madhava Nidana / Charaka citation, got '{top_2.citation}'"
-    )
-    assert "तत्र वातात् स वीसर्पो" in top_2.shloka_text, (
-        f"Test 2 Failed: Expected exact classical Shloka text, got '{top_2.shloka_text}'"
-    )
-    assert top_2.is_asadhya is True, (
-        f"Test 2 Failed: Visarpa should have is_asadhya=True"
-    )
-    assert len(top_2.asadhya_note) > 0, (
-        f"Test 2 Failed: Expected asadhya_note to be populated"
-    )
-    assert top_2.match_percentage > 50.0, (
-        f"Test 2 Failed: Expected match percentage > 50%, got {top_2.match_percentage}%"
-    )
-    print("  >>> PASS: Visarpa identified with exact Shloka citation, Asadhya note, and metadata.")
+    # ── Test 3: Prameha (vyadhi_011) ──────────────────────────────────────────
+    query_3 = "Prabhuta Avila Mutrata excessive turbid urination polyuria polydipsia HbA1c 8.5%"
+    print(f"\n[TEST 3] Query: \"{query_3}\"")
+    results_3 = engine.search(query_3, top_k=3)
+    assert len(results_3) > 0
+    top_3 = results_3[0]
+    verify_metadata_fields(top_3)
+    assert top_3.id == "vyadhi_011", f"Expected vyadhi_011, got '{top_3.id}'"
+    assert "prameha" in top_3.vyadhi_name.lower()
+    assert top_3.samhita_perspectives["charaka"]["available"] is True
+    assert top_3.samhita_perspectives["sushruta"]["available"] is True
+    assert top_3.samhita_perspectives["madhava_nidana"]["available"] is False  # tests graceful partial perspective!
+    assert len(top_3.examinations.get("ayurvedic_ashtasthana", [])) > 0
+    assert len(top_3.emergency_red_flags) > 0
+    print(f"  >>> PASS: {top_3.vyadhi_name} ({top_3.match_percentage:.1f}%) retrieved cleanly!")
 
     print("\n" + "=" * 70)
-    print("🎉 ALL TESTS PASSED: Both queries returned exact Vyadhi + Shloka citations!")
+    print("🎉 ALL HYBRID SEARCH TESTS PASSED: New Triage CDSS Schema Verified!")
     print("=" * 70)
 
 

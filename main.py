@@ -1,17 +1,18 @@
 """
 main.py — VaidyaMitra FastAPI Server
 ====================================
-Open-source, hallucination-free Ayurvedic Clinical Decision Support System (CDSS).
-Provides:
-  - POST /api/analyze: Comprehensive CDSS analysis endpoint
-  - GET  /api/health:  Backend system health status
-  - GET  /:            Welcome and API documentation redirect
+Open-source, hallucination-free Ayurvedic Diagnosis, Examination & Red-Flag Triage CDSS.
+Supports:
+  - 8-Step Structured Clinical Case Sheet JSON (multipart/form-data field `case_sheet`)
+    with safe defaults for all optional fields (partial forms never fail validation)
+  - Optional PDF/TXT Lab Report upload (`lab_report`)
+  - Backward-compatible flat Form fields (`age`, `gender`, `ritu`, `is_pregnant`, `is_lactating`, `lakshanas`)
 """
 
 from __future__ import annotations
 
+import json
 import logging
-import os
 import re
 import sys
 from pathlib import Path
@@ -21,18 +22,19 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).parent))
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile, status
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+from pydantic.fields import FieldInfo
 
-# Load environment variables
 load_dotenv(Path(__file__).parent / ".env")
 
 from rag_engine import (
-    OLLAMA_BASE_URL,
     OLLAMA_MODEL,
     SIMILARITY_THRESHOLD,
     HybridSearchEngine,
+    flatten_case_sheet_summary,
     synthesize_clinical_insights,
 )
 from report_parser import LabReportData, parse_lab_report
@@ -45,7 +47,6 @@ logging.basicConfig(
 )
 log = logging.getLogger("main")
 
-# Preload engine singletons on the main thread to avoid any threadpool contention
 log.info("Initializing VaidyaMitra search engine on main thread …")
 rag_engine: HybridSearchEngine = HybridSearchEngine()
 safety_engine: SafetyEngine = SafetyEngine()
@@ -56,13 +57,90 @@ def get_rag_engine() -> HybridSearchEngine:
     return rag_engine
 
 
+# ── Pydantic 8-Step Clinical Case Sheet Schema (Safe Defaults for Partial Forms) ─
+
+class DemographicsStep(BaseModel):
+    name:           str = ""
+    age:            float | None = None
+    sex:            str = ""
+    occupation:     str = ""
+    location_desha: str = ""
+    ritu:           str = ""
+    is_pregnant:    bool = False
+    is_lactating:   bool = False
+
+
+class PresentingComplaintStep(BaseModel):
+    complaint: str = ""
+    duration:  str = ""
+
+
+class HpcSocratesStep(BaseModel):
+    site:                str = ""
+    onset:               str = ""
+    character:           list[str] = Field(default_factory=list)
+    radiation:           str = ""
+    associations:        str = ""
+    periodicity:         str = ""
+    aggravating_factors: str = ""
+    relieving_factors:   str = ""
+    severity:            int | None = None
+    previous_treatments: str = ""
+
+
+class PmhStep(BaseModel):
+    conditions:         list[str] = Field(default_factory=list)
+    surgeries:          str = ""
+    infectious_history: str = ""
+
+
+class DrugAllergyStep(BaseModel):
+    current_medications: str = ""
+    allergies:           str = ""
+
+
+class FamilyHistoryStep(BaseModel):
+    conditions: list[str] = Field(default_factory=list)
+    notes:      str = ""
+
+
+class SocialPersonalStep(BaseModel):
+    exposures:       str = ""
+    smoking_tobacco: str = ""
+    alcohol:         str = ""
+    diet_habits:     str = ""
+    sleep_pattern:   str = ""
+    adls_exercise:   str = ""
+    travel_history:  str = ""
+    sexual_history:  str = ""
+
+
+class ReviewOfSystemsStep(BaseModel):
+    general:      list[str] = Field(default_factory=list)
+    cvs:          list[str] = Field(default_factory=list)
+    respiratory:  list[str] = Field(default_factory=list)
+    gi:           list[str] = Field(default_factory=list)
+    gu:           list[str] = Field(default_factory=list)
+    neurological: list[str] = Field(default_factory=list)
+
+
+class CaseSheet8Step(BaseModel):
+    demographics:         DemographicsStep = Field(default_factory=DemographicsStep)
+    presenting_complaint: PresentingComplaintStep = Field(default_factory=PresentingComplaintStep)
+    hpc_socrates:         HpcSocratesStep = Field(default_factory=HpcSocratesStep)
+    pmh:                  PmhStep = Field(default_factory=PmhStep)
+    drug_allergy:         DrugAllergyStep = Field(default_factory=DrugAllergyStep)
+    family_history:       FamilyHistoryStep = Field(default_factory=FamilyHistoryStep)
+    social_personal:      SocialPersonalStep = Field(default_factory=SocialPersonalStep)
+    ros:                  ReviewOfSystemsStep = Field(default_factory=ReviewOfSystemsStep)
+
+
 app = FastAPI(
-    title="VaidyaMitra AI — Ayurvedic CDSS",
-    version="1.0.0",
-    description="Deterministic, hallucination-free Ayurvedic Clinical Decision Support System for qualified Vaidyas.",
+    title="VaidyaMitra AI — Ayurvedic Diagnostic & Red-Flag Triage CDSS",
+    version="2.0.0",
+    description="8-Step Clinical Case Sheet Intake + Samhita Hybrid Search + Deterministic Red-Flag Triage Engine.",
 )
 
-# Enable CORS for frontend integration
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -77,9 +155,9 @@ app.add_middleware(
 @app.get("/", tags=["Info"])
 def root():
     return {
-        "service": "VaidyaMitra Ayurvedic CDSS",
-        "philosophy": "The Vaidya Decides. The AI Assists.",
-        "version": "1.0.0",
+        "service": "VaidyaMitra Ayurvedic Diagnosis, Examination & Triage CDSS",
+        "philosophy": "Final decision is YOURS, Vaidya. (निर्णयस्तु वैद्यस्य।)",
+        "version": "2.0.0",
         "docs_url": "/docs",
         "status": "online",
     }
@@ -89,6 +167,8 @@ def root():
 def health_check():
     return {
         "status": "healthy",
+        "mode": "diagnosis_examination_triage",
+        "case_sheet_steps": 8,
         "rag_engine_ready": True,
         "indexed_vyadhis": len(rag_engine._payloads),
         "similarity_threshold": SIMILARITY_THRESHOLD,
@@ -96,29 +176,144 @@ def health_check():
     }
 
 
+# ── Helpers ───────────────────────────────────────────────────────────────────
+
+def _split_symptoms(text: str) -> list[str]:
+    tokens = re.split(r"[,;\n]+", text or "")
+    return [t.strip() for t in tokens if t.strip()]
+
+
+def _build_hybrid_query(
+    sheet: CaseSheet8Step,
+    legacy_lakshanas: str,
+    lab_markers_text: str,
+) -> str:
+    """
+    Build Hybrid Search (Qdrant + BM25) query from:
+      PC + HPC/SOCRATES + Checked ROS + Parsed Lab PDF markers (+ flat lakshanas if supplied).
+    """
+    query_parts: list[str] = []
+
+    # Step 2: Presenting Complaint + Duration
+    pc = sheet.presenting_complaint
+    if pc.complaint.strip():
+        comp_str = pc.complaint.strip()
+        if pc.duration.strip():
+            comp_str += f" ({pc.duration.strip()})"
+        query_parts.append(comp_str)
+
+    # Step 3: HPC with SOCRATES (excluding previous treatments so drug names don't skew retrieval)
+    hpc = sheet.hpc_socrates
+    hpc_fragments = [
+        hpc.site.strip(),
+        hpc.onset.strip(),
+        " ".join(c.strip() for c in hpc.character if c.strip()),
+        hpc.radiation.strip(),
+        hpc.associations.strip(),
+        hpc.periodicity.strip(),
+        hpc.aggravating_factors.strip(),
+        hpc.relieving_factors.strip(),
+    ]
+    hpc_text = " ".join(frag for frag in hpc_fragments if frag)
+    if hpc_text:
+        query_parts.append(hpc_text)
+
+    # Legacy flat lakshanas if passed outside case_sheet
+    if legacy_lakshanas.strip():
+        query_parts.append(legacy_lakshanas.strip())
+
+    # Step 8: Checked ROS items across all 6 systems
+    ros = sheet.ros
+    checked_ros: list[str] = (
+        list(ros.general)
+        + list(ros.cvs)
+        + list(ros.respiratory)
+        + list(ros.gi)
+        + list(ros.gu)
+        + list(ros.neurological)
+    )
+    if checked_ros:
+        query_parts.append(" ".join(item.strip() for item in checked_ros if item.strip()))
+
+    # Parsed Lab Biomarkers
+    if lab_markers_text and "No specific laboratory markers" not in lab_markers_text:
+        query_parts.append(lab_markers_text)
+
+    return " ".join(part for part in query_parts if part).strip()
+
+
 # ── Core Analysis Endpoint ────────────────────────────────────────────────────
 
-@app.post("/api/analyze", tags=["CDSS Analysis"])
+def _unwrap_param(val: Any, default: Any = None) -> Any:
+    """Safely unwrap FastAPI Form/File defaults when analyze_patient_case is called directly in Python."""
+    return default if isinstance(val, FieldInfo) else val
+
+
+@app.post("/api/analyze", tags=["CDSS Triage & Diagnosis"])
 def analyze_patient_case(
-    age:          float              = Form(..., description="Patient age in years"),
-    gender:       str                = Form(..., description="Patient gender (female, male, other)"),
-    ritu:         str | None         = Form(None, description="Current Hindu Ritu (e.g. Hemanta, Shishira, Vasanta, Grishma, Varsha, Sharad)"),
-    is_pregnant:  bool               = Form(False, description="Whether the patient is currently pregnant"),
-    is_lactating: bool               = Form(False, description="Whether the patient is currently breastfeeding"),
-    lakshanas:    str                = Form(..., description="Clinical symptoms, signs, and observations"),
+    case_sheet:   str | None         = Form(None, description="Structured 8-Step Clinical Case Sheet JSON string"),
+    age:          float | None       = Form(None, description="Fallback/legacy patient age in years"),
+    gender:       str | None         = Form(None, description="Fallback/legacy patient sex (female, male, other)"),
+    ritu:         str | None         = Form(None, description="Fallback/legacy current Hindu Ritu"),
+    is_pregnant:  bool               = Form(False, description="Fallback/legacy pregnancy flag"),
+    is_lactating: bool               = Form(False, description="Fallback/legacy lactation flag"),
+    lakshanas:    str | None         = Form(None, description="Fallback/legacy flat symptom string"),
     lab_report:   UploadFile | None  = File(None, description="Optional PDF or TXT laboratory report"),
 ):
     """
-    Core Ayurvedic Clinical Decision Support pipeline (runs in FastAPI threadpool):
-    1. Parse uploaded lab report (PDF/TXT) via PyMuPDF regex engine.
-    2. Hybrid Search (Qdrant semantic + BM25) across Lakshanas and modern markers.
-    3. Deterministic 6-layer Safety Guardrails (Pregnancy, Pediatric, Ritucharya, Anupana, Asadhya, Toxicity).
-    4. Clinical Synthesis via AyurParam LLM or deterministic Samhita fallback.
+    Core Ayurvedic Diagnosis, Examination & Red-Flag Triage pipeline:
+    1. Parse 8-Step Case Sheet JSON safely (defaulting any omitted fields) + merge flat fallbacks.
+    2. Parse uploaded lab report (PDF/TXT) via PyMuPDF regex engine.
+    3. Build Hybrid Search query from PC + HPC/SOCRATES + Checked ROS + Lab Biomarkers.
+    4. Pass Demographics, PMH, Allergies, ROS Red Flags & Lab Markers into SafetyEngine.
+    5. Flatten ONLY filled fields (<100 words) for AyurParam 2.9B synthesis.
     """
-    # ── 1. Lab Report Processing ──────────────────────────────────────────────
+    case_sheet = _unwrap_param(case_sheet, None)
+    age = _unwrap_param(age, None)
+    gender = _unwrap_param(gender, None)
+    ritu = _unwrap_param(ritu, None)
+    is_pregnant = bool(_unwrap_param(is_pregnant, False))
+    is_lactating = bool(_unwrap_param(is_lactating, False))
+    lakshanas = _unwrap_param(lakshanas, None)
+    lab_report = _unwrap_param(lab_report, None)
+
+    # ── 1. Parse & Merge 8-Step Case Sheet JSON ───────────────────────────────
+    raw_sheet_dict: dict[str, Any] = {}
+    if case_sheet and case_sheet.strip():
+        try:
+            parsed_json = json.loads(case_sheet)
+            if isinstance(parsed_json, dict):
+                raw_sheet_dict = parsed_json
+            else:
+                raise HTTPException(status_code=400, detail="case_sheet must be a JSON object.")
+        except json.JSONDecodeError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid case_sheet JSON syntax: {exc}")
+
+    try:
+        sheet = CaseSheet8Step.model_validate(raw_sheet_dict)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid case_sheet structure: {exc}")
+
+    # Merge flat parameters when not explicitly provided inside case_sheet
+    if sheet.demographics.age is None and age is not None:
+        sheet.demographics.age = age
+    if not sheet.demographics.sex and gender:
+        sheet.demographics.sex = gender
+    elif not sheet.demographics.sex:
+        sheet.demographics.sex = "other"
+    if not sheet.demographics.ritu and ritu:
+        sheet.demographics.ritu = ritu
+    if not sheet.demographics.is_pregnant and is_pregnant:
+        sheet.demographics.is_pregnant = True
+    if not sheet.demographics.is_lactating and is_lactating:
+        sheet.demographics.is_lactating = True
+
+    legacy_lakshanas_str = (lakshanas or "").strip()
+
+    # ── 2. Lab Report Processing ──────────────────────────────────────────────
     lab_data: LabReportData | None = None
     lab_markers_text = ""
-    effective_pregnancy = is_pregnant
+    effective_pregnancy = sheet.demographics.is_pregnant
 
     if lab_report is not None:
         try:
@@ -127,18 +322,20 @@ def analyze_patient_case(
             lab_data = parse_lab_report(content, filename=filename)
             lab_markers_text = lab_data.to_summary_string()
 
-            # Automatic pregnancy confirmation if Beta-hCG positive in lab report
             if lab_data.pregnancy_flag and not effective_pregnancy:
                 effective_pregnancy = True
-                log.info("Laboratory Beta-hCG detected: automatically enabled Pregnancy safety layer.")
+                sheet.demographics.is_pregnant = True
+                log.info("Laboratory Beta-hCG detected: automatically enabled Pregnancy/Garbhini rule-out guards.")
         except Exception as exc:
             log.warning("Failed to parse uploaded lab report: %s", exc)
 
-    # ── 2. Build Query & Execute Hybrid Search ────────────────────────────────
-    query_parts = [lakshanas.strip()]
-    if lab_markers_text:
-        query_parts.append(lab_markers_text)
-    combined_query = " ".join(query_parts)
+    # ── 3. Build Hybrid Search Query (PC + HPC/SOCRATES + ROS + Labs) ─────────
+    combined_query = _build_hybrid_query(sheet, legacy_lakshanas_str, lab_markers_text)
+    if not combined_query:
+        raise HTTPException(
+            status_code=400,
+            detail="Please provide at least a Presenting Complaint, HPC/SOCRATES symptom details, ROS items, or a Lab Report.",
+        )
 
     results, is_verified, verification_flag = rag_engine.search_and_verify(
         query=combined_query,
@@ -146,8 +343,8 @@ def analyze_patient_case(
         threshold=SIMILARITY_THRESHOLD,
     )
 
-    # ── 3. Deterministic 6-Layer Safety Evaluation ────────────────────────────
-    known_conditions = []
+    # ── 4. Pass Demographics, PMH, Allergies, ROS Red Flags & Labs to Triage Engine ─
+    known_conditions = list(sheet.pmh.conditions)
     if lab_data:
         if lab_data.inflammatory_flag:
             known_conditions.append("inflammation")
@@ -155,73 +352,110 @@ def analyze_patient_case(
             known_conditions.append("pandu")
         if lab_data.bleeding_flag:
             known_conditions.append("raktapitta")
+        if lab_data.diabetes_flag:
+            known_conditions.append("prameha")
+        if lab_data.dka_hhs_flag:
+            known_conditions.append("dka_hhs_crisis")
+
+    symptom_tokens = _split_symptoms(
+        f"{sheet.presenting_complaint.complaint}; {legacy_lakshanas_str}; "
+        f"{sheet.hpc_socrates.associations}; {' '.join(sheet.hpc_socrates.character)}"
+    )
 
     patient_profile = PatientProfile(
-        age=age,
-        gender=gender.lower().strip(),
+        age=sheet.demographics.age,
+        gender=sheet.demographics.sex.lower().strip() or "other",
+        occupation=sheet.demographics.occupation,
+        desha=sheet.demographics.location_desha,
         is_pregnant=effective_pregnancy,
-        is_lactating=is_lactating,
-        ritu=ritu,
-        symptoms=_split_symptoms(lakshanas),
+        is_lactating=sheet.demographics.is_lactating,
+        ritu=sheet.demographics.ritu or None,
+        symptoms=symptom_tokens,
         known_conditions=known_conditions,
+        pmh_conditions=sheet.pmh.conditions,
+        surgeries=sheet.pmh.surgeries,
+        infectious_history=sheet.pmh.infectious_history,
+        current_medications=sheet.drug_allergy.current_medications,
+        allergies=sheet.drug_allergy.allergies,
+        family_history=sheet.family_history.conditions,
+        social_history=sheet.social_personal.model_dump(),
+        ros_checked=sheet.ros.model_dump(),
+        severity=sheet.hpc_socrates.severity,
+        onset=sheet.hpc_socrates.onset,
     )
 
     safety_report: SafetyReport = safety_engine.evaluate(
         patient=patient_profile,
         retrieved_vyadhis=results,
+        lab_report=lab_data,
+        raw_query=combined_query,
     )
 
-    # ── 4. AyurParam LLM Clinical Synthesis ───────────────────────────────────
+    safety_highlights = [
+        a.title for a in (safety_report.emergency_referrals + safety_report.rule_out_prompts)[:2]
+    ]
+    safety_summary_str = "; ".join(safety_highlights)
+
+    # ── 5. Flatten ONLY Filled Fields (<100 words) -> AyurParam 2.9B Synthesis ─
+    sheet_dict = sheet.model_dump()
+    flattened_summary = flatten_case_sheet_summary(
+        case_sheet=sheet_dict,
+        lab_markers_summary=lab_markers_text,
+        max_words=68,
+    )
+
     patient_context = {
-        "age": age,
-        "gender": gender,
-        "ritu": ritu or "Not specified",
+        "age": sheet.demographics.age,
+        "gender": sheet.demographics.sex or "other",
+        "ritu": sheet.demographics.ritu or "Not specified",
         "is_pregnant": effective_pregnancy,
-        "is_lactating": is_lactating,
-        "lakshanas": lakshanas,
+        "is_lactating": sheet.demographics.is_lactating,
+        "lakshanas": combined_query,
+        "case_sheet": sheet_dict,
+        "flattened_summary": flattened_summary,
     }
 
     synthesis = synthesize_clinical_insights(
         patient_context=patient_context,
         top_vyadhis=results,
         lab_markers_summary=lab_markers_text,
+        safety_summary=safety_summary_str,
     )
 
-    # ── 5. Assemble Response ──────────────────────────────────────────────────
+    # ── 6. Assemble Clean Response ────────────────────────────────────────────
+    serialized_matches = [v.to_dict() for v in results]
+
     response_payload = {
         "status": "success",
+        "mode": "diagnosis_examination_triage",
         "query": combined_query,
+        "case_sheet": sheet_dict,
         "patient": {
-            "age": age,
-            "gender": gender,
-            "ritu": ritu,
+            "name": sheet.demographics.name,
+            "age": sheet.demographics.age,
+            "gender": sheet.demographics.sex,
+            "occupation": sheet.demographics.occupation,
+            "location_desha": sheet.demographics.location_desha,
+            "ritu": sheet.demographics.ritu,
             "is_pregnant": effective_pregnancy,
-            "is_lactating": is_lactating,
-            "lakshanas": lakshanas,
-        },
-        "patient_context": {
-            "age": age,
-            "gender": gender,
-            "ritu": ritu,
-            "is_pregnant": effective_pregnancy,
-            "is_lactating": is_lactating,
-            "lakshanas": lakshanas,
+            "is_lactating": sheet.demographics.is_lactating,
+            "lakshanas": combined_query,
         },
         "lab_report": lab_data.to_dict() if lab_data else None,
         "retrieval": {
             "is_verified": is_verified,
             "verification_status": verification_flag,
             "similarity_threshold": SIMILARITY_THRESHOLD,
-            "total_matches": len(results),
-            "matches": [v.to_dict() for v in results],
+            "total_matches": len(serialized_matches),
+            "matches": serialized_matches,
         },
         "rag_result": {
             "is_verified": is_verified,
             "verification_status": verification_flag,
             "unverified_reason": verification_flag if not is_verified else None,
             "similarity_threshold": SIMILARITY_THRESHOLD,
-            "total_matches": len(results),
-            "top_matches": [v.to_dict() for v in results],
+            "total_matches": len(serialized_matches),
+            "top_matches": serialized_matches,
             "clinical_synthesis": synthesis,
             "clinical_summary": synthesis.get("clinical_summary", ""),
         },
@@ -232,12 +466,6 @@ def analyze_patient_case(
     }
 
     return JSONResponse(content=response_payload)
-
-
-def _split_symptoms(text: str) -> list[str]:
-    """Helper to split comma or newline separated symptoms."""
-    tokens = re.split(r"[,;\n]+", text)
-    return [t.strip() for t in tokens if t.strip()]
 
 
 if __name__ == "__main__":
