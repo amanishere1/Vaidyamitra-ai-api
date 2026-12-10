@@ -37,7 +37,7 @@ COLLECTION_NAME      = os.getenv("QDRANT_COLLECTION",   "samhita_vyadhis")
 EMBED_MODEL          = os.getenv("EMBED_MODEL",         "intfloat/multilingual-e5-small")
 BM25_WEIGHT          = float(os.getenv("BM25_WEIGHT",   "0.4"))
 VECTOR_WEIGHT        = float(os.getenv("VECTOR_WEIGHT", "0.6"))
-SIMILARITY_THRESHOLD = float(os.getenv("SIMILARITY_THRESHOLD", "60.0"))
+SIMILARITY_THRESHOLD = float(os.getenv("SIMILARITY_THRESHOLD", "62.0"))
 OLLAMA_BASE_URL      = os.getenv("OLLAMA_BASE_URL",     "http://localhost:11434")
 OLLAMA_MODEL         = os.getenv("OLLAMA_MODEL",        "hf.co/A-Aryam/AyurParam-GGUF:Q4_K_M")
 
@@ -49,16 +49,20 @@ _STOPWORDS = {
     "elevated", "marked", "severe", "pain", "chronic", "acute", "disease", "disorder",
     "mild", "moderate", "normal", "abnormal", "blood", "urine", "test", "level",
     "day", "days", "week", "weeks", "month", "months", "year", "years", "hour", "hours",
-    "gradual", "sudden", "subacute", "progressive", "duration", "onset", "site", "character",
-    "right", "left", "bilateral", "unilateral", "upper", "lower", "throbbing",
+    "gradual", "sudden", "subacute", "progressive", "insidious", "episodic", "intermittent",
+    "recurrent", "episodes", "duration", "onset", "site", "character",
+    "right", "left", "bilateral", "unilateral", "sided", "upper", "lower", "throbbing",
+    "light", "sensitivity", "visual", "aura",
     "और", "में", "मैं", "भी", "है", "हैं", "का", "की", "के", "से", "को", "पर",
 }
 
 _DURATION_STOPWORDS = {
     "day", "days", "week", "weeks", "month", "months", "year", "years", "hour", "hours",
-    "gradual", "sudden", "subacute", "progressive", "duration", "onset", "site", "character",
-    "right", "left", "bilateral", "unilateral", "upper", "lower", "throbbing", "and", "with",
-    "the", "for", "from", "और", "में", "मैं", "भी", "है", "हैं", "का", "की", "के", "से", "को", "पर",
+    "gradual", "sudden", "subacute", "progressive", "insidious", "episodic", "intermittent",
+    "recurrent", "episodes", "duration", "onset", "site", "character",
+    "right", "left", "bilateral", "unilateral", "sided", "upper", "lower", "throbbing",
+    "severe", "mild", "moderate", "light", "sensitivity", "visual", "aura",
+    "and", "with", "the", "for", "from", "और", "में", "मैं", "भी", "है", "हैं", "का", "की", "के", "से", "को", "पर",
 }
 
 
@@ -481,31 +485,60 @@ class HybridSearchEngine:
 # ── AyurParam Ollama Diagnostic Synthesis (3–4 Lines ONLY, Zero Chikitsa) ─────
 
 AYURPARAM_SYSTEM_PROMPT = (
-    "You are AyurParam, a Zero-Chikitsa Clinical Triage Synthesizer for BAMS Vaidyas.\n"
-    "OUTPUT FORMAT — EXACTLY 3 SHORT PLAIN-TEXT CLINICAL SENTENCES (MAX 75 WORDS TOTAL):\n"
-    "Sentence 1: Start directly with the patient's name and correlate symptoms, Dosha/Ama, and current season with the Top Matched Vyadhi.\n"
-    "Sentence 2: Correlate abnormal lab biomarkers with secondary differentials or rule-out traps (e.g., SLE overlap, Pandu/low Hb).\n"
-    "Sentence 3: Name the single most urgent bedside Pariksha or red-flag rule-out to verify immediately.\n"
-    "STRICT PROHIBITIONS:\n"
-    "- NEVER write an intro line ('Based on the given information', 'Here are key points') or markdown bold headings (**...**).\n"
-    "- NEVER suggest herbs, Aushadhi, formulations, dosages, Panchakarma, or Pathya-Apathya/diet.\n"
-    "- NEVER start with 'In this video' or treat any season name (Ritu, Hemanta, Sharad, Vasanta) as a person's name.\n"
-    "- NEVER invent Sanskrit words or stop mid-sentence."
+    "You are AyurParam, a Zero-Chikitsa Ayurvedic Clinical Triage Synthesizer. "
+    "Output ONLY valid JSON matching the schema with 1 crisp sentence per field (max 24 words each). "
+    "Do NOT recap patient demographics, invent unstated numbers/titers, call Amavata a subtype of Vatarakta, "
+    "or suggest medicines, herbs, analgesics, fluids, therapies, or diet."
 )
 
 AYURPARAM_EXPLORATORY_SYSTEM_PROMPT = (
-    "You are AyurParam operating in STRICT EXPLORATORY DIAGNOSTIC MODE for BAMS Vaidyas.\n"
-    "These patient symptoms fall OUTSIDE the verified 15-Vyadhi Samhita corpus.\n"
-    "Write ONE tight clinical paragraph of 3 short sentences (maximum 80 words total):\n"
-    "(1) State the patient's name with 1-2 plausible Ayurvedic Dosha-Srotas + modern provisional differentials matching the input symptoms.\n"
-    "(2) State key abnormal labs or urgent red-flag differentials to exclude.\n"
-    "(3) Recommend priority bedside physical and Ashtasthana checks the Vaidya should perform next.\n"
-    "STRICT ANTI-HALLUCINATION RULES:\n"
-    "- DIAGNOSIS ONLY: NEVER suggest herbs, Aushadhi, formulations, dosages, Panchakarma, treatment, or Pathya-Apathya/diet.\n"
-    "- ZERO FAKE CITATIONS OR EXAMS: NEVER invent Samhita Adhyaya/Shloka numbers, Sanskrit verses, or past-tense exam findings ('Examination revealed...', unstated colors/grades).\n"
-    "- NEVER start with 'In this video', 'Based on the provided information', or markdown headings (**...**).\n"
-    "- NEVER treat any season name (Ritu, Hemanta, Sharad, Vasanta, Grishma) as a person's name."
+    "You are AyurParam in Exploratory Diagnostic Mode (outside the 15-Vyadhi corpus). "
+    "Output ONLY valid JSON matching the schema with 1 crisp sentence per field (max 24 words each). "
+    "Give provisional Ayurvedic Dosha-Srotas + modern differentials, lab/red-flag traps, and next bedside Pariksha. "
+    "Do NOT invent Shloka numbers or suggest medicines, herbs, oils, Panchakarma, analgesics, fluids, or diet."
 )
+
+SYNTHESIS_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "diagnosis": {
+            "type": "string",
+            "description": "1 crisp sentence (max 24 words): primary Vyadhi or provisional Dosha-Srotas diagnosis and seasonal correlation. No demographic recap.",
+        },
+        "lab_differential": {
+            "type": "string",
+            "description": "1 crisp sentence (max 24 words): correlate abnormal labs or symptoms with differential rule-outs.",
+        },
+        "bedside_exam_priority": {
+            "type": "string",
+            "description": "1 crisp sentence (max 24 words): ONLY bedside physical exams and Ashtasthana Pariksha checks to perform next. Never suggest therapies, oils, herbs, drugs, or diet.",
+        },
+    },
+    "required": ["diagnosis", "lab_differential", "bedside_exam_priority"],
+}
+
+_FEW_SHOT_VERIFIED_USER = (
+    "Top Match: Prameha (92%) | Key Symptoms: excessive turbid urination, thirst, burning soles | "
+    "Season: Sharad | Abnormal Labs: HbA1c 8.6%, FBS 194 mg/dL | "
+    "Secondary: Pittaja Prameha, Mutrakrichra | Mandatory Rule-Outs: DKA, Neuropathy"
+)
+
+_FEW_SHOT_VERIFIED_ASSISTANT = json.dumps({
+    "diagnosis": "Excessive turbid urination and burning soles in Sharad Ritu point strongly toward Kapha-Pitta Prameha.",
+    "lab_differential": "Elevated HbA1c (8.6%) and FBS (194 mg/dL) confirm overt progression; exclude Mutrakrichra if dysuria coexists.",
+    "bedside_exam_priority": "Immediately check urine ketones, Nadi Pariksha, and monofilament foot sensation to rule out DKA and neuropathy.",
+})
+
+_FEW_SHOT_EXPLORATORY_USER = (
+    "Symptoms: chronic indigestion, epigastric bloating, sour taste after meals | Season: Varsha | "
+    "Abnormal Labs: None | Mandatory Rule-Outs: Peptic ulcer screen"
+)
+
+_FEW_SHOT_EXPLORATORY_ASSISTANT = json.dumps({
+    "diagnosis": "Post-prandial epigastric bloating and sour taste in Varsha Ritu suggest Vata-Pitta Agnimandya along Annavaha Srotas.",
+    "lab_differential": "Exclude structural peptic ulceration, hepatobiliary disease, and H. pylori gastritis via targeted baseline labs and imaging.",
+    "bedside_exam_priority": "Perform abdominal palpation, Jihva Pariksha, and Nadi Pariksha while screening alarm signs before diagnosis.",
+})
 
 _EXPLORATORY_FAKE_CITATION_RE = re.compile(
     r"॥|"
@@ -518,6 +551,7 @@ _EXPLORATORY_FAKE_CITATION_RE = re.compile(
 
 _HALLUCINATION_PHRASES = (
     "in this video",
+    "in this case study",
     "youtube",
     "subscribe",
     "hello everyone",
@@ -531,19 +565,22 @@ _HALLUCINATION_PHRASES = (
     "based on the provided information",
     "here are some key points",
     "support this connection",
+    "subtype of vatarakta",
 )
 
 _CHIKITSA_LEAK_RE = re.compile(
     r"\b(?:"
     r"guggulu|kwath|kashaya|churna|vati|gutika|ghrita|asava|arishta|bhasma|rasayana|"
     r"panchakarma|virechana|vamana|basti|nasya|raktamokshana|langhana|swedana|snehana|lepa|"
-    r"pathya|apathya|ashwagandha|guduchi|shunthi|triphala|gokshura|punarnava|eranda|"
-    r"simhanada|yogaraja|dashamoola|giloy|methotrexate|hydroxychloroquine|prednisolone|"
-    r"metformin|insulin|prescribe|dosage|"
+    r"shirodhara|shamaka|shamana|ama\s+pachana|pathya|apathya|ahara|vihara|"
+    r"ashwagandha|guduchi|shunthi|triphala|gokshura|punarnava|eranda|chandana|shankhapushpi|jatamansi|"
+    r"simhanada|yogaraja|dashamoola|giloy|ginger|herbal\s+tea|methotrexate|hydroxychloroquine|prednisolone|"
+    r"metformin|insulin|paracetamol|acetaminophen|aspirin|ibuprofen|analgesics?|painkillers?|prescribe|dosage|"
+    r"iv\s+fluids?|administer(?:ing)?|"
     r"mg\s+(?:daily|twice|thrice|od|bd|tds)|"
     r"start\s+(?:therapy|medication|nsaid|steroid|antibiotic)|"
     r"take\s+[^\n.]{0,25}\btablets?|"
-    r"avoid\s+(?:curd|yogurt|dairy|heavy meals|cold water)"
+    r"avoid\s+(?:curd|yogurt|dairy|heavy meals|cold water|ushna)"
     r")\b|\btaila\b(?!\s*bindu)",
     re.IGNORECASE,
 )
@@ -595,7 +632,7 @@ def validate_ayurparam_response(
         return False, "truncated_incomplete_sentence"
 
     paragraphs = [line.strip() for line in cleaned.splitlines() if line.strip()]
-    max_words = 175 if exploratory else 115
+    max_words = 175 if exploratory else 165
     if len(paragraphs) > 4 or len(words) > max_words:
         return False, "exceeds_concise_limit"
 
@@ -605,8 +642,18 @@ def validate_ayurparam_response(
             return False, f"hallucination_phrase:{phrase}"
 
     if "ritu" not in (patient_name or "").strip().lower():
-        if re.search(r"(?<!ayurvedic\s)\britu\b(?!\s+season)", cleaned, re.IGNORECASE):
-            return False, "confused_ritu_with_patient"
+        season_prefixes = ("hemanta", "shishira", "vasanta", "grishma", "varsha", "sharad", "ayurvedic", "current")
+        for match in re.finditer(r"\britu\b", cleaned, re.IGNORECASE):
+            before = cleaned[max(0, match.start() - 25):match.start()].lower().strip(" ,.;:(")
+            after = cleaned[match.end():match.end() + 28].lower()
+            has_season_context = any(before.endswith(sp) for sp in season_prefixes) or after.strip().startswith("season")
+            personified = (
+                after.startswith(("'s", ","))
+                or bool(re.match(r"\s+(?:is\s+a|has|presents|experiences|complains|reports|suffers|shows|was)\b", after))
+                or any(before.endswith(p) for p in ("patient", "named", "mrs", "mrs.", "ms", "ms."))
+            )
+            if personified and not has_season_context:
+                return False, "confused_ritu_with_patient"
 
     if exploratory and _EXPLORATORY_FAKE_CITATION_RE.search(cleaned):
         return False, "exploratory_ungrounded_citation"
@@ -622,69 +669,41 @@ def build_exploratory_ayurparam_prompt(
     lab_markers_summary: str = "",
     safety_summary: str = "",
 ) -> str:
-    """Build concise, natural-language exploratory prompt (<100 words) free of unrelated corpus guesses."""
+    """
+    Build concise clinical-signal-only exploratory prompt (<100 words).
+    Omits patient Name/Age intentionally so 2.9B does not recap demographics or flip gender/name.
+    """
     case_sheet = patient_context.get("case_sheet") or {}
     demo = case_sheet.get("demographics") or {}
     pc = case_sheet.get("presenting_complaint") or {}
     hpc = case_sheet.get("hpc_socrates") or {}
-    ros = case_sheet.get("ros") or {}
 
-    name = (patient_context.get("name") or demo.get("name") or "").strip()
-    age = patient_context.get("age") if patient_context.get("age") is not None else demo.get("age")
-    sex = (patient_context.get("gender") or demo.get("sex") or "").strip()
-    age_str = (
-        str(int(age))
-        if isinstance(age, (int, float)) and float(age).is_integer()
-        else (str(age) if age is not None else "Adult")
-    )
-    patient_label = name if name and name.lower() != "anonymous" else "Unidentified patient"
-    lines: list[str] = [f"Patient: {patient_label}, {age_str}-year-old {sex or 'patient'}"]
-
-    ritu_clean = _clean_ritu_label(str(patient_context.get("ritu") or demo.get("ritu") or ""))
-    if ritu_clean:
-        lines.append(f"Current Season (Ayurvedic Ritu): {ritu_clean}")
-
+    parts: list[str] = []
     complaint = (
         patient_context.get("chief_complaint")
         or pc.get("complaint")
         or patient_context.get("lakshanas")
         or ""
     ).strip()
-    duration = (patient_context.get("duration") or pc.get("duration") or "").strip()
-    if complaint:
-        dur_suffix = f" ({duration})" if duration else ""
-        lines.append(f"Chief Complaint & Duration: {_truncate_words(complaint, 22)}{dur_suffix}")
-
-    hpc_bits = []
-    if hpc.get("onset"):
-        hpc_bits.append(f"{str(hpc['onset']).lower()} onset")
     if hpc.get("site"):
-        hpc_bits.append(f"affecting {hpc['site']}")
-    if hpc.get("associations"):
-        hpc_bits.append(f"accompanied by {hpc['associations']}")
-    if hpc_bits:
-        lines.append(f"Clinical Context: {_truncate_words(', '.join(hpc_bits), 16)}")
+        complaint = f"{complaint}; {hpc['site']}".strip("; ")
+    if complaint:
+        parts.append(f"Symptoms: {_truncate_words(complaint, 22)}")
 
-    ros_items: list[str] = []
-    for vals in ros.values():
-        if isinstance(vals, list):
-            ros_items.extend(vals)
-    if ros_items:
-        lines.append(f"Review of Systems: {_truncate_words(', '.join(ros_items[:5]), 12)}")
+    ritu_clean = _clean_ritu_label(str(patient_context.get("ritu") or demo.get("ritu") or ""))
+    if ritu_clean:
+        parts.append(f"Season: {ritu_clean}")
 
     abnormal_labs = (patient_context.get("abnormal_labs") or "").strip()
     if not abnormal_labs and lab_markers_summary and "No specific" not in lab_markers_summary:
         abnormal_labs = lab_markers_summary.strip()
-    if abnormal_labs:
-        lines.append(f"Abnormal Lab Biomarkers: {_compact_lab_summary(abnormal_labs, max_items=5)}")
+    parts.append(f"Abnormal Labs: {_compact_lab_summary(abnormal_labs, max_items=5) or 'None'}")
 
     safety_highlights = patient_context.get("safety_highlights") or []
     red_flags = "; ".join(str(s).strip() for s in safety_highlights[:3] if str(s).strip()) or safety_summary.strip()
-    if red_flags:
-        lines.append(f"Active Mandatory Rule-Outs / Red Flags: {_truncate_words(red_flags, 16)}")
+    parts.append(f"Mandatory Rule-Outs: {_truncate_words(red_flags, 16) or 'Standard neurological and systemic red-flag screen'}")
 
-    lines.append(f"Exploratory Provisional Diagnosis for {patient_label}:")
-    prompt_text = "\n".join(lines)
+    prompt_text = " | ".join(parts)
     words = prompt_text.split()
     return " ".join(words[:95]) if len(words) > 95 else prompt_text
 
@@ -751,37 +770,24 @@ def build_ayurparam_prompt(
     safety_summary: str = "",
 ) -> str:
     """
-    Build clean natural-language clinical prose (<100 words) for AyurParam 2.9B.
-    Avoids raw key-value shorthand (e.g. 'PC:', 'Ritu:') that triggers LLM hallucinations.
+    Build clean diagnostic-signal prompt (<100 words) for AyurParam /api/chat JSON schema.
+    Demographics (Name/Age/Sex) are omitted from the LLM prompt and attached in Python after synthesis
+    so the 2.9B model never paraphrases or hallucinates patient identity.
     """
     case_sheet = patient_context.get("case_sheet") or {}
     demo = case_sheet.get("demographics") or {}
     pc = case_sheet.get("presenting_complaint") or {}
 
-    name = (patient_context.get("name") or demo.get("name") or "").strip()
-    age = patient_context.get("age") if patient_context.get("age") is not None else demo.get("age")
-    sex = (patient_context.get("gender") or demo.get("sex") or "").strip()
-    age_str = (
-        str(int(age))
-        if isinstance(age, (int, float)) and float(age).is_integer()
-        else (str(age) if age is not None else "Adult")
-    )
-    patient_label = name if name and name.lower() != "anonymous" else "Unidentified patient"
-    patient_line = f"Patient: {patient_label}, {age_str}-year-old {sex or 'patient'}"
-    if patient_context.get("is_pregnant") or demo.get("is_pregnant"):
-        patient_line += " (Pregnant)"
-    elif patient_context.get("is_lactating") or demo.get("is_lactating"):
-        patient_line += " (Lactating)"
-
-    lines: list[str] = [patient_line]
-
-    ritu_clean = _clean_ritu_label(str(patient_context.get("ritu") or demo.get("ritu") or ""))
-    if ritu_clean:
-        lines.append(f"Current Season (Ayurvedic Ritu): {ritu_clean}")
-
-    location = (patient_context.get("location_desha") or demo.get("location_desha") or "").strip()
-    if location:
-        lines.append(f"Region (Desha): {_truncate_words(location, 6)}")
+    parts: list[str] = []
+    if top_vyadhis:
+        top = top_vyadhis[0]
+        top_name = top.vyadhi_name.split("(")[0].split("—")[0].strip()
+        raw_dosha = re.sub(r"[\u0900-\u097F]+", " ", (getattr(top, "pradhana_dosha", "") or "").split("(")[0])
+        dosha_hint = re.sub(r"^[\s+/•,-]+|[\s+/•,-]+$", "", re.sub(r"\s+", " ", raw_dosha))
+        if len(re.findall(r"[A-Za-z]+", dosha_hint)) >= 1:
+            parts.append(f"Top Match: {top_name} ({top.match_percentage:.0f}%, {dosha_hint})")
+        else:
+            parts.append(f"Top Match: {top_name} ({top.match_percentage:.0f}%)")
 
     complaint = (
         patient_context.get("chief_complaint")
@@ -789,34 +795,32 @@ def build_ayurparam_prompt(
         or patient_context.get("lakshanas")
         or ""
     ).strip()
-    duration = (patient_context.get("duration") or pc.get("duration") or "").strip()
     if complaint:
-        dur_suffix = f" ({duration})" if duration else ""
-        lines.append(f"Chief Complaint & Duration: {_truncate_words(complaint, 18)}{dur_suffix}")
+        parts.append(f"Key Symptoms: {_truncate_words(complaint, 18)}")
 
-    if top_vyadhis:
-        top = top_vyadhis[0]
-        top_name = top.vyadhi_name.split("(")[0].strip()
-        lines.append(f"Top Matched Vyadhi: {top_name} ({top.match_percentage:.0f}%)")
-        if len(top_vyadhis) > 1:
-            others = ", ".join(
-                f"{v.vyadhi_name.split('(')[0].strip()} ({v.match_percentage:.0f}%)"
-                for v in top_vyadhis[1:3]
-            )
-            lines.append(f"Other Ranked Differentials: {others}")
+    ritu_clean = _clean_ritu_label(str(patient_context.get("ritu") or demo.get("ritu") or ""))
+    if ritu_clean:
+        parts.append(f"Season: {ritu_clean}")
 
     abnormal_labs = (patient_context.get("abnormal_labs") or "").strip()
     if not abnormal_labs and lab_markers_summary and "No specific" not in lab_markers_summary:
         abnormal_labs = lab_markers_summary.strip()
     if abnormal_labs:
-        lines.append(f"Abnormal Lab Biomarkers: {_compact_lab_summary(abnormal_labs, max_items=5)}")
+        parts.append(f"Abnormal Labs: {_compact_lab_summary(abnormal_labs, max_items=5)}")
+
+    if len(top_vyadhis) > 1:
+        others = ", ".join(
+            f"{v.vyadhi_name.split('(')[0].split('—')[0].split('&')[0].strip()} ({v.match_percentage:.0f}%)"
+            for v in top_vyadhis[1:3]
+        )
+        parts.append(f"Secondary: {others}")
 
     safety_highlights = patient_context.get("safety_highlights") or []
     red_flags = "; ".join(str(s).strip() for s in safety_highlights[:3] if str(s).strip()) or safety_summary.strip()
     if red_flags:
-        lines.append(f"Active Mandatory Rule-Outs / Red Flags: {_truncate_words(red_flags, 16)}")
+        parts.append(f"Mandatory Rule-Outs: {_truncate_words(red_flags, 14)}")
 
-    prompt_text = "\n".join(lines)
+    prompt_text = " | ".join(parts)
     words = prompt_text.split()
     if len(words) > 95:
         prompt_text = " ".join(words[:95])
@@ -1024,6 +1028,25 @@ def _build_deterministic_synthesis(
     )
 
 
+def _format_patient_prefix(patient_context: dict[str, Any]) -> str:
+    """Build deterministic Python patient label so AyurParam never hallucinates name/gender."""
+    case_sheet = patient_context.get("case_sheet") or {}
+    demo = case_sheet.get("demographics") or {}
+    name = (patient_context.get("name") or demo.get("name") or "").strip()
+    age_raw = patient_context.get("age") if patient_context.get("age") is not None else demo.get("age")
+    sex = (patient_context.get("gender") or demo.get("sex") or "").strip()
+    age_str = (
+        str(int(float(age_raw)))
+        if age_raw is not None and float(age_raw).is_integer()
+        else (str(age_raw) if age_raw is not None else "")
+    )
+    if name and name.lower() != "anonymous":
+        if age_str or sex:
+            return f"For {name} ({age_str}y {sex}): ".strip() + " "
+        return f"For {name}: "
+    return ""
+
+
 def synthesize_clinical_insights(
     patient_context: dict[str, Any],
     top_vyadhis: list[VyadhiResult],
@@ -1035,16 +1058,15 @@ def synthesize_clinical_insights(
     is_verified: bool = True,
 ) -> dict[str, Any]:
     """
-    Generate a concise 3-sentence diagnostic & triage clinical_summary using Ollama (AyurParam 2.9B).
-    - Verified Mode (is_verified=True and top_vyadhis): correlates patient symptoms/labs with verified #1/#2 Samhita matches.
-    - Exploratory Mode (is_verified=False or no top_vyadhis): routes directly to AyurParam under strict
-      Diagnosis-Only + Zero-Citation-Fabrication anti-hallucination guardrails.
+    Generate a concise 3-line diagnostic & triage clinical_summary using Ollama /api/chat
+    with JSON Schema constraints (SYNTHESIS_SCHEMA) + 1-shot example + deterministic fallback.
     """
     patient_name = (
         patient_context.get("name")
         or (patient_context.get("case_sheet") or {}).get("demographics", {}).get("name")
         or ""
     ).strip()
+    patient_prefix = _format_patient_prefix(patient_context)
 
     exploratory = (not is_verified) or (not top_vyadhis)
 
@@ -1055,14 +1077,8 @@ def synthesize_clinical_insights(
             safety_summary=safety_summary,
         )
         system_prompt = AYURPARAM_EXPLORATORY_SYSTEM_PROMPT
-        options = {
-            "temperature": 0.1,
-            "top_p": 0.85,
-            "repeat_penalty": 1.18,
-            "num_predict": 260,
-            "num_ctx": 2048,
-            "stop": ["\n\n", "Treatment:", "Chikitsa:", "Herbs:", "Diet:", "Pathya:"],
-        }
+        few_shot_user = _FEW_SHOT_EXPLORATORY_USER
+        few_shot_assistant = _FEW_SHOT_EXPLORATORY_ASSISTANT
     else:
         top = top_vyadhis[0]
         second = top_vyadhis[1] if len(top_vyadhis) > 1 else None
@@ -1073,53 +1089,81 @@ def synthesize_clinical_insights(
             safety_summary=safety_summary,
         )
         system_prompt = AYURPARAM_SYSTEM_PROMPT
-        options = {
-            "temperature": 0.1,
-            "top_p": 0.85,
-            "repeat_penalty": 1.15,
-            "num_predict": 150,
-            "num_ctx": 2048,
-            "stop": ["\n\n", "Treatment:", "Chikitsa:", "Herbs:", "Diet:", "Pathya:"],
-        }
+        few_shot_user = _FEW_SHOT_VERIFIED_USER
+        few_shot_assistant = _FEW_SHOT_VERIFIED_ASSISTANT
 
     try:
-        url = f"{base_url.rstrip('/')}/api/generate"
+        url = f"{base_url.rstrip('/')}/api/chat"
         payload = {
-            "model":  model_name,
-            "prompt": context_prompt,
-            "system": system_prompt,
+            "model": model_name,
             "stream": False,
-            "options": options,
+            "format": SYNTHESIS_SCHEMA,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": few_shot_user},
+                {"role": "assistant", "content": few_shot_assistant},
+                {"role": "user", "content": context_prompt},
+            ],
+            "options": {
+                "temperature": 0.1,
+                "top_p": 0.85,
+                "repeat_penalty": 1.15,
+                "num_ctx": 1536,
+                "num_predict": 260,
+            },
         }
-        log.debug("AyurParam payload (exploratory=%s): %s", exploratory, payload)
+        log.debug("AyurParam chat payload (exploratory=%s): %s", exploratory, payload)
         httpx_timeout = httpx.Timeout(connect=1.5, read=timeout, write=5.0, pool=2.0)
         with httpx.Client(timeout=httpx_timeout) as client:
             resp = client.post(url, json=payload)
             if resp.status_code == 200:
                 data = resp.json()
-                summary = data.get("response", "").strip()
+                raw_content = (data.get("message") or {}).get("content", "").strip()
                 done_reason = str(data.get("done_reason") or "").lower()
-                is_valid, reason = validate_ayurparam_response(
-                    summary,
-                    patient_name=patient_name,
-                    done_reason=done_reason,
-                    exploratory=exploratory,
-                )
-                if is_valid:
-                    return {
-                        "status": "exploratory_success" if exploratory else "success",
-                        "mode": "exploratory" if exploratory else "verified_samhita",
-                        "is_exploratory": exploratory,
-                        "model": model_name,
-                        "clinical_summary": summary,
-                        "flattened_prompt": context_prompt,
-                        "is_fallback": False,
-                    }
-                log.warning(
-                    "AyurParam output rejected by guardrail (%s, exploratory=%s); switching to deterministic fallback.",
-                    reason,
-                    exploratory,
-                )
+                try:
+                    parsed = json.loads(raw_content) if raw_content else {}
+                except Exception:
+                    parsed = {}
+
+                diag = str(parsed.get("diagnosis") or "").strip()
+                lab_diff = str(parsed.get("lab_differential") or "").strip()
+                bedside = str(parsed.get("bedside_exam_priority") or "").strip()
+
+                if diag and lab_diff and bedside:
+                    assembled_lines = [
+                        f"{patient_prefix}{diag}",
+                        lab_diff,
+                        bedside,
+                    ]
+                    summary = "\n".join(assembled_lines)
+                    is_valid, reason = validate_ayurparam_response(
+                        summary,
+                        patient_name=patient_name,
+                        done_reason=done_reason,
+                        exploratory=exploratory,
+                    )
+                    if is_valid:
+                        return {
+                            "status": "exploratory_success" if exploratory else "success",
+                            "mode": "exploratory" if exploratory else "verified_samhita",
+                            "is_exploratory": exploratory,
+                            "model": model_name,
+                            "clinical_summary": summary,
+                            "structured_synthesis": {
+                                "diagnosis": f"{patient_prefix}{diag}",
+                                "lab_differential": lab_diff,
+                                "bedside_exam_priority": bedside,
+                            },
+                            "flattened_prompt": context_prompt,
+                            "is_fallback": False,
+                        }
+                    log.warning(
+                        "AyurParam JSON rejected by guardrail (%s, exploratory=%s); switching to deterministic fallback.",
+                        reason,
+                        exploratory,
+                    )
+                else:
+                    log.warning("AyurParam JSON missing required keys (exploratory=%s): %s", exploratory, raw_content[:120])
             else:
                 log.warning("Ollama API returned HTTP %d: %s", resp.status_code, resp.text)
     except Exception as exc:

@@ -534,11 +534,12 @@ def run_full_api_test():
     assert rf_markers[0]["value"] == "Positive"
     assert rf_markers[0]["unit"] == "", f"Qualitative RF should not have numeric unit, got {rf_markers[0]['unit']!r}"
 
-    # 4. Natural-language prose prompt (<100 words, no 'PC:'/'Ritu:' shorthand) & clean 3-line synthesis
+    # 4. Demographic-free signal prompt (<100 words, no 'PC:'/'Ritu:' shorthand) & clean 3-line synthesis with patient prefix
     prompt_used = data["clinical_synthesis"].get("flattened_prompt", "")
     assert len(prompt_used.split()) < 100, f"Prompt too long: {len(prompt_used.split())} words"
-    assert "Patient: Sunita Deshmukh" in prompt_used
-    assert "Current Season (Ayurvedic Ritu): Hemanta" in prompt_used
+    assert "Sunita Deshmukh" not in prompt_used, "Demographics should stay outside the LLM prompt"
+    assert "Top Match: Amavata" in prompt_used
+    assert "Season: Hemanta" in prompt_used
     assert "Ritu:" not in prompt_used and "PC:" not in prompt_used
 
     summary_text = data["clinical_synthesis"]["clinical_summary"]
