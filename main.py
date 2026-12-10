@@ -22,9 +22,9 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).parent))
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from pydantic.fields import FieldInfo
 
@@ -37,6 +37,7 @@ from rag_engine import (
     flatten_case_sheet_summary,
     synthesize_clinical_insights,
 )
+from pdf_exporter import build_safe_pdf_filename, generate_clinical_record_pdf
 from report_parser import LabReportData, parse_lab_report
 from safety_engine import PatientProfile, SafetyEngine, SafetyReport
 
@@ -147,6 +148,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
 
 
@@ -386,15 +388,16 @@ def analyze_patient_case(
 
     safety_report: SafetyReport = safety_engine.evaluate(
         patient=patient_profile,
-        retrieved_vyadhis=results,
+        retrieved_vyadhis=results if is_verified else [],
         lab_report=lab_data,
         raw_query=combined_query,
     )
 
     safety_highlights = [
-        a.title for a in (safety_report.emergency_referrals + safety_report.rule_out_prompts)[:2]
+        a.title for a in (safety_report.emergency_referrals + safety_report.rule_out_prompts)[:3]
     ]
     safety_summary_str = "; ".join(safety_highlights)
+    abnormal_labs_str = lab_data.to_abnormal_summary_string() if lab_data else ""
 
     # ── 5. Flatten ONLY Filled Fields (<100 words) -> AyurParam 2.9B Synthesis ─
     sheet_dict = sheet.model_dump()
@@ -405,29 +408,39 @@ def analyze_patient_case(
     )
 
     patient_context = {
+        "name": (sheet.demographics.name or "").strip(),
         "age": sheet.demographics.age,
         "gender": sheet.demographics.sex or "other",
+        "location_desha": (sheet.demographics.location_desha or "").strip(),
         "ritu": sheet.demographics.ritu or "Not specified",
+        "chief_complaint": (sheet.presenting_complaint.complaint or legacy_lakshanas_str or "").strip(),
+        "duration": (sheet.presenting_complaint.duration or "").strip(),
         "is_pregnant": effective_pregnancy,
         "is_lactating": sheet.demographics.is_lactating,
         "lakshanas": combined_query,
+        "abnormal_labs": abnormal_labs_str,
+        "safety_highlights": safety_highlights,
         "case_sheet": sheet_dict,
         "flattened_summary": flattened_summary,
     }
 
     synthesis = synthesize_clinical_insights(
         patient_context=patient_context,
-        top_vyadhis=results,
+        top_vyadhis=results if is_verified else [],
         lab_markers_summary=lab_markers_text,
         safety_summary=safety_summary_str,
+        is_verified=is_verified,
     )
 
     # ── 6. Assemble Clean Response ────────────────────────────────────────────
-    serialized_matches = [v.to_dict() for v in results]
+    serialized_matches = [v.to_dict() for v in results] if is_verified else []
+    weak_candidates = [v.to_dict() for v in results[:3]] if not is_verified else []
+    exploratory_mode = not is_verified
 
     response_payload = {
         "status": "success",
-        "mode": "diagnosis_examination_triage",
+        "mode": "exploratory_ayurparam" if exploratory_mode else "diagnosis_examination_triage",
+        "exploratory_mode": exploratory_mode,
         "query": combined_query,
         "case_sheet": sheet_dict,
         "patient": {
@@ -444,18 +457,22 @@ def analyze_patient_case(
         "lab_report": lab_data.to_dict() if lab_data else None,
         "retrieval": {
             "is_verified": is_verified,
+            "exploratory_mode": exploratory_mode,
             "verification_status": verification_flag,
             "similarity_threshold": SIMILARITY_THRESHOLD,
             "total_matches": len(serialized_matches),
             "matches": serialized_matches,
+            "weak_candidates": weak_candidates,
         },
         "rag_result": {
             "is_verified": is_verified,
+            "exploratory_mode": exploratory_mode,
             "verification_status": verification_flag,
             "unverified_reason": verification_flag if not is_verified else None,
             "similarity_threshold": SIMILARITY_THRESHOLD,
             "total_matches": len(serialized_matches),
             "top_matches": serialized_matches,
+            "weak_candidates": weak_candidates,
             "clinical_synthesis": synthesis,
             "clinical_summary": synthesis.get("clinical_summary", ""),
         },
@@ -466,6 +483,29 @@ def analyze_patient_case(
     }
 
     return JSONResponse(content=response_payload)
+
+
+@app.post("/api/export-pdf")
+def export_clinical_record_pdf(payload: dict[str, Any] = Body(...)):
+    """Generate and return a downloadable structured A4 PDF record of the patient's triage session."""
+    if not isinstance(payload, dict) or (
+        not payload.get("retrieval") and not payload.get("rag_result") and not payload.get("case_sheet")
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Valid clinical analysis payload required to export PDF case record.",
+        )
+
+    pdf_bytes = generate_clinical_record_pdf(payload)
+    filename = build_safe_pdf_filename(payload)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Access-Control-Expose-Headers": "Content-Disposition",
+        },
+    )
 
 
 if __name__ == "__main__":

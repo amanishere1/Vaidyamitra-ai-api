@@ -7,7 +7,7 @@
     "pradhana_dosha": "प्रकुपित वात + आम (श्लेष्मस्थान संश्रित — रसवहा, अस्थिवहा एवं सन्धिस्रोतस्)",
     "samhita": "Madhava Nidana, Charaka Samhita, Sushruta Samhita, Ashtanga Hridaya",
     "sthana": "Nidana Sthana / Chikitsa Sthana",
-    "adhyaya": "Ma.Ni. 25 / Ca.Chi. 28 / Su.Ut. 40 / A.H. Ni. 15",
+    "adhyaya": "Ma.Ni. 25 / Ca.Chi. 28 / Su.Ni. 1 (Vatavyadhi contextual basis) / A.H. Ni. 15",
     "shloka_no": "Ma.Ni. 25/1-4",
     "citation": "Madhava Nidana 25.1-4 & Charaka Chikitsa 28",
     "shloka_text": "अङ्गमर्दोऽरुचिस्तृष्णा आलस्यं गौरवं ज्वरः। अपाकः शूनताङ्गानां आमवातस्य लक्षणम्॥",
@@ -20,9 +20,9 @@
       },
       "sushruta": {
         "available": true,
-        "citation": "Sushruta Samhita, Uttara Tantra 40 / Nidana Sthana 1",
-        "shloka": "आमयुक्तो यदा वातः सर्वगात्रेषु संचरेत्। विष्टम्भस्तम्भगौरवैः सन्धिषु शोथमावहेत्॥",
-        "clinical_focus": "Emphasizes circulating Ama-associated Vata invading all joints concurrently with abdominal heaviness (Vishtambha), periarticular swelling, and stiffness."
+        "citation": "Sushruta Samhita, Nidana Sthana 1 (Vatavyadhi contextual basis; independent Amavata codified in Madhava Nidana 25)",
+        "shloka": "Vatavyadhi / Sandhi-gata Vata contextual basis (Su.Ni. 1); independent Amavata is formalized in Madhava Nidana Adhyaya 25.",
+        "clinical_focus": "Addresses Vata localization in Sandhis and systemic Vata obstruction contextually under Vatavyadhi (Nidana Sthana 1); classical Amavata as an independent systemic entity is formally codified in Madhava Nidana Adhyaya 25."
       },
       "madhava_nidana": {
         "available": true,
@@ -48,10 +48,10 @@
       },
       "sushruta": {
         "text": "Sushruta Samhita (सुश्रुत संहिता)",
-        "sthana": "Uttara Tantra",
-        "adhyaya": "Adhyaya 40",
-        "verse": "Su.Ut. 40/12-16",
-        "shloka": "आमयुक्तो यदा वातः सर्वगात्रेषु संचरेत्। विष्टम्भस्तम्भगौरवैः सन्धिषु शोथमावहेत्॥ गुग्गुलुप्रयोगश्च तीक्ष्णबस्तिक्रिया हिता॥"
+        "sthana": "Nidana Sthana",
+        "adhyaya": "Adhyaya 1 (Vatavyadhi Nidana contextual basis)",
+        "verse": "Su.Ni. 1 (contextual Vata-Sandhi scope; primary Amavata in Ma.Ni. 25)",
+        "shloka": "Vatavyadhi / Sandhi-gata Vata contextual basis (Su.Ni. 1); independent Amavata is formalized in Madhava Nidana Adhyaya 25."
       },
       "ashtanga": {
         "text": "Ashtanga Hridaya (अष्टाङ्ग हृदयम्)",
@@ -354,7 +354,7 @@
     "pradhana_dosha": "विदग्ध पित्त (सद्रव-अम्लगुण वृद्ध) + कफसंसृष्ट आमाशयगत",
     "samhita": "Madhava Nidana, Charaka Samhita, Sushruta Samhita, Ashtanga Hridaya",
     "sthana": "Nidana Sthana / Chikitsa Sthana",
-    "adhyaya": "Ma.Ni. 51 / Ca.Chi. 15 / Su.Ut. 42 / A.H. Ni. 12",
+    "adhyaya": "Ma.Ni. 51 / Ca.Chi. 15 / Su.Su. 21 (Amlika contextual basis) / A.H. Ni. 12",
     "shloka_no": "Ma.Ni. 51/1-5",
     "citation": "Madhava Nidana 51.1-5 & Charaka Chikitsa 15",
     "shloka_text": "अविपाको क्लमोत्क्लेशस्तिक्ताम्लोद्गारगौरवम्। हृत्कण्ठदाहश्चारुचिरामॢपित्तस्य लक्षणम्॥",
@@ -367,9 +367,9 @@
       },
       "sushruta": {
         "available": true,
-        "citation": "Sushruta Samhita, Uttara Tantra 42 / Sutra 21 (Amlika context)",
+        "citation": "Sushruta Samhita, Sutra Sthana 21 (Vidagdha Pitta / Amlika contextual basis)",
         "shloka": "विदग्धे चापि पित्तेन मूर्च्छा तृष्णा भ्रमोऽरुचिः। अम्लोद्गारश्च दाहश्च हृदि मूर्धनि चाधिकम्॥",
-        "clinical_focus": "Describes systemic Pitta fermentation symptoms (Amlika) — dizziness, intense thirst, sour eructation, and cephalic/precordial heat."
+        "clinical_focus": "Addresses Vidagdha Pitta / Amlika fermentation symptoms (dizziness, thirst, sour eructation, burning) contextually; independent Amlapitta is codified in Madhava Nidana 51."
       },
       "madhava_nidana": {
         "available": true,
@@ -395,9 +395,9 @@
       },
       "sushruta": {
         "text": "Sushruta Samhita (सुश्रुत संहिता)",
-        "sthana": "Uttara Tantra",
-        "adhyaya": "Adhyaya 42 (Gulma & Ajirna Pratishedha)",
-        "verse": "Su.Ut. 42/14-18",
+        "sthana": "Sutra Sthana",
+        "adhyaya": "Adhyaya 21 (Vrana Prashna / Vidagdha Pitta context)",
+        "verse": "Su.Su. 21 (contextual Amlika basis; primary Amlapitta in Ma.Ni. 51)",
         "shloka": "विदग्धे चापि पित्तेन मूर्च्छा तृष्णा भ्रमोऽरुचिः। अम्लोद्गारश्च दाहश्च हृदि मूर्धनि चाधिकम्॥"
       },
       "ashtanga": {
@@ -1205,13 +1205,13 @@
     "samhita_perspectives": {
       "charaka": {
         "available": true,
-        "citation": "Charaka Samhita (Nidana / Chikitsa — add exact Adhyaya/Shloka No. from BAMS notes)",
+        "citation": "Charaka Samhita, Nidana Sthana 4 & Chikitsa Sthana 6",
         "shloka": "प्रभूत आविल मूत्रता",
         "clinical_focus": "Details 15 Purvarupas (Jatilibhava Kesheshu, Madhuryamasyasya, Karapadayo Suptata-Daha, Pipilika-abhisarana), 10 Dushya Samprapti, and Sthula (Kapha-Meda/T2DM) vs. Krisha (Vata/T1DM) Pramehi differentiation."
       },
       "sushruta": {
         "available": true,
-        "citation": "Sushruta Samhita (Nidana — add exact Adhyaya/Shloka No. from BAMS notes)",
+        "citation": "Sushruta Samhita, Nidana Sthana 6",
         "shloka": "Not in current PDF extract",
         "clinical_focus": "Classifies Sandraprasadameha as Surameha and Shuklameha as Pishtameha; emphasizes Sahaja/Beejadoshajanya (Jata Pramehi) vs. Apathyanimittaja etiology and 10 Prameha Pidakas."
       },
@@ -1297,7 +1297,7 @@
     "sthana": "Nidana Sthana / Chikitsa Sthana",
     "adhyaya": "Ca.Ni. 4 & Chi. 6 / Su.Ni. 6",
     "shloka_no": "Ca.Chi. 6 / Su.Ni. 6",
-    "citation": "Charaka Samhita (Nidana / Chikitsa — add exact Adhyaya/Shloka No. from BAMS notes)",
+    "citation": "Charaka Samhita, Nidana Sthana 4 & Chikitsa Sthana 6 / Sushruta Nidana Sthana 6",
     "shloka_text": "प्रभूत आविल मूत्रता"
   },
   {

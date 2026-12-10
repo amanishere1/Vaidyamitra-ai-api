@@ -16,7 +16,10 @@ Tests:
   13. POST /api/analyze — Female Udara / Ascites (Exclude Garbhashaya Pregnancy & Dimbagranthi Ovarian Cyst)
   14. POST /api/analyze — Mutrakrichha Urosepsis & Obstructive AKI (Chills + CVA Tenderness + Pus 28/HPF + PVR 180 + Cr 1.9)
   15. POST /api/analyze — Mutrakrichha >50y Male Painless Gross Hematuria + PSA 6.8 + Sterile Pyuria (GUTB & Malignancy Screen)
-  16. Flattened AyurParam prompt length strictly < 100 words
+  16. Flattened AyurParam prompt length strictly < 100 words & natural-language prose (no YouTube/Ritu hallucinations)
+  17. Amavata + Hemanta Demo Case (Sunita Deshmukh, NKDA suppression, qualitative RF unit, Sushruta citation fix)
+  18. POST /api/export-pdf — Structured A4 Clinical Record PDF Export (multi-page PyMuPDF, filename, HTTP 400 on invalid payload)
+  19. Exploratory AyurParam Mode — Out-of-corpus symptoms route directly to AyurParam with strict Diagnosis-Only & Zero-Citation guardrails
 """
 
 from __future__ import annotations
@@ -28,8 +31,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from fastapi import UploadFile
-from main import analyze_patient_case, health_check
+import pymupdf
+from fastapi import HTTPException, UploadFile
+from main import analyze_patient_case, export_clinical_record_pdf, health_check
+from rag_engine import validate_ayurparam_response
 
 
 def assert_no_chikitsa_or_pathya(data: dict):
@@ -455,8 +460,178 @@ def run_full_api_test():
     assert "sterile pyuria" in rule_titles or "genitourinary tuberculosis" in rule_titles
     print("  >>> PASS: Mutrakrichha >50y Hematuria/PSA & Sterile Pyuria GUTB screens verified.", flush=True)
 
+    # ── Test 16: Amavata + Hemanta Case (NKDA, Qualitative RF Unit, Citations, Synthesis) ─
+    print("\n[TEST 16] POST /api/analyze — Amavata + Hemanta Demo Regression Checks", flush=True)
+    amavata_demo_sheet = json.dumps({
+        "demographics": {
+            "name": "Sunita Deshmukh",
+            "age": 42,
+            "sex": "female",
+            "occupation": "Primary School Teacher",
+            "location_desha": "Nagpur (Sadharana / Cold Morning Drafts)",
+            "ritu": "Hemanta",
+            "is_pregnant": False,
+            "is_lactating": False,
+        },
+        "presenting_complaint": {
+            "complaint": "Sarvaangashula (symmetrical painful swollen small joints of hands/wrists/knees) with severe early morning stiffness (Stabdhata)",
+            "duration": "5 months",
+        },
+        "hpc_socrates": {
+            "site": "Bilateral PIP, MCP joints, Wrists & Knees (Hasta-Pada Sandhi)",
+            "onset": "Subacute Progressive",
+            "character": ["Stiff / Stabdha", "Heavy / Gaurava", "Burning / Daha"],
+            "associations": "Agnimandya (sluggish digestion), Aruchi (anorexia), low-grade evening malaise (Jwara), coated tongue",
+            "periodicity": "Peak morning stiffness > 90 minutes on waking",
+            "severity": 7,
+        },
+        "pmh": {"conditions": ["Hypothyroidism", "Anemia"]},
+        "drug_allergy": {
+            "current_medications": "Levothyroxine 50mcg OD, Ibuprofen 400mg BD PRN",
+            "allergies": "NKDA (No Known Drug Allergies)",
+        },
+        "ros": {"general": ["Loss of Appetite/Aruchi", "Severe Fatigue", "Fever/Chills"]},
+    })
+    amavata_demo_lab = (
+        "AUTOIMMUNE & INFLAMMATORY WORKUP\n"
+        "Patient: Sunita Deshmukh | Age: 42 | Sex: Female\n"
+        "------------------------------------------------------\n"
+        "CRP (C-Reactive Protein): 42.0 mg/L [HIGH]\n"
+        "RF (Rheumatoid Factor): Positive (56 IU/mL) [HIGH]\n"
+        "ESR (Erythrocyte Sedimentation Rate): 58 mm/hr [HIGH]\n"
+        "Hemoglobin (Hb): 10.8 g/dL [MILD ANEMIA]\n"
+    ).encode("utf-8")
+    res = analyze_patient_case(
+        case_sheet=amavata_demo_sheet,
+        lab_report=UploadFile(filename="amavata_hemanta_demo_lab_report.txt", file=io.BytesIO(amavata_demo_lab)),
+    )
+    assert res.status_code == 200
+    data = json.loads(res.body.decode("utf-8"))
+    assert_no_chikitsa_or_pathya(data)
+
+    # 1. Top match Amavata & Sushruta citation fixed (no Uttara Tantra 40)
+    top_match = data["retrieval"]["matches"][0]
+    assert top_match["id"] == "vyadhi_001", f"Expected Amavata vyadhi_001, got {top_match['id']}"
+    sushruta_cit = top_match["samhita_perspectives"]["sushruta"]["citation"]
+    assert "uttara tantra 40" not in sushruta_cit.lower(), f"Stale Sushruta citation: {sushruta_cit}"
+    assert "nidana sthana 1" in sushruta_cit.lower(), f"Expected Nidana Sthana 1 citation, got {sushruta_cit}"
+
+    # 2. NKDA false-positive allergy warning must NOT trigger
+    all_safety_titles = " | ".join(
+        a["title"].lower()
+        for a in (
+            data["safety"]["alerts"]
+            + data["safety"]["emergency_referrals"]
+            + data["safety"]["rule_out_prompts"]
+            + data["safety"]["environmental_notes"]
+        )
+    )
+    assert "documented patient allergy alert" not in all_safety_titles, f"False allergy alert emitted: {all_safety_titles}"
+
+    # 3. Qualitative RF biomarker must NOT append IU/mL unit
+    rf_markers = [m for m in data["lab_report"]["markers"] if "rf" in m["name"].lower()]
+    assert rf_markers, "Expected RF marker parsed"
+    assert rf_markers[0]["value"] == "Positive"
+    assert rf_markers[0]["unit"] == "", f"Qualitative RF should not have numeric unit, got {rf_markers[0]['unit']!r}"
+
+    # 4. Natural-language prose prompt (<100 words, no 'PC:'/'Ritu:' shorthand) & clean 3-line synthesis
+    prompt_used = data["clinical_synthesis"].get("flattened_prompt", "")
+    assert len(prompt_used.split()) < 100, f"Prompt too long: {len(prompt_used.split())} words"
+    assert "Patient: Sunita Deshmukh" in prompt_used
+    assert "Current Season (Ayurvedic Ritu): Hemanta" in prompt_used
+    assert "Ritu:" not in prompt_used and "PC:" not in prompt_used
+
+    summary_text = data["clinical_synthesis"]["clinical_summary"]
+    assert "Sunita Deshmukh" in summary_text, f"Expected patient name in synthesis: {summary_text}"
+    assert "in this video" not in summary_text.lower()
+    assert not summary_text.startswith("Ritu")
+    is_valid, reason = validate_ayurparam_response(summary_text, patient_name="Sunita Deshmukh")
+    assert is_valid, f"Synthesis failed guardrail ({reason}): {summary_text}"
+
+    # 5. Guardrail unit tests: reject hallucination & Chikitsa leakage
+    bad_video = "In this video, Ritu, a woman from Hemanta Desha, experiences Ritukshaya."
+    ok_bad_video, _ = validate_ayurparam_response(bad_video, patient_name="Sunita Deshmukh")
+    assert not ok_bad_video, "Guardrail must reject video/Ritu hallucination"
+    bad_herb = "Sunita Deshmukh (42y Female) shows Amavata symptoms. Start Yogaraja Guggulu 500mg twice daily. Screen ANA urgently."
+    ok_bad_herb, _ = validate_ayurparam_response(bad_herb, patient_name="Sunita Deshmukh")
+    assert not ok_bad_herb, "Guardrail must reject Chikitsa herb leakage"
+    print("  >>> PASS: Amavata+Hemanta NKDA suppression, RF qualitative display, Nidana Sthana 1 citation & AyurParam guardrail verified.", flush=True)
+
+    # ── Test 17: Structured Clinical Record PDF Export ────────────────────────
+    print("\n[TEST 17] POST /api/export-pdf — Structured Case Record PDF Generation", flush=True)
+    pdf_resp = export_clinical_record_pdf(data)
+    assert pdf_resp.status_code == 200
+    assert pdf_resp.media_type == "application/pdf"
+    disp = pdf_resp.headers.get("Content-Disposition", "")
+    assert "VaidyaMitra_Sunita_Deshmukh_Amavata_" in disp and disp.endswith('.pdf"'), f"Unexpected header: {disp}"
+    pdf_bytes = pdf_resp.body
+    assert pdf_bytes.startswith(b"%PDF-"), "Response is not valid PDF bytes"
+
+    pdf_doc = pymupdf.open("pdf", pdf_bytes)
+    assert len(pdf_doc) >= 2, f"Expected multi-page clinical record PDF, got {len(pdf_doc)}"
+    full_pdf_text = " ".join(" ".join(page.get_text() for page in pdf_doc).split())
+    pdf_doc.close()
+    assert "Sunita Deshmukh" in full_pdf_text
+    assert "Final decision is YOURS, Vaidya" in full_pdf_text
+
+    # Invalid empty payload must raise HTTP 400
+    raised_400 = False
+    try:
+        export_clinical_record_pdf({})
+    except HTTPException as exc:
+        raised_400 = exc.status_code == 400
+    assert raised_400, "Empty payload should raise HTTPException(400)"
+    print(f"  >>> PASS: Exported {len(pdf_bytes)/1024:.1f} KB multi-page structured PDF ({disp}).", flush=True)
+
+    # ── Test 18: Exploratory Mode (Out-of-Corpus Symptoms -> Direct AyurParam) ─
+    print("\n[TEST 18] POST /api/analyze — Exploratory Mode (Out-of-Corpus Ardhavabhedaka/Migraine)", flush=True)
+    exp_sheet = json.dumps({
+        "demographics": {
+            "name": "Meera Joshi",
+            "age": 32,
+            "sex": "female",
+            "location_desha": "Jaipur (Jangala)",
+            "ritu": "Sharad",
+        },
+        "presenting_complaint": {
+            "complaint": "Ardhavabhedaka severe unilateral throbbing migraine headache with photophobia, visual aura and phonophobia",
+            "duration": "3 days",
+        },
+        "hpc_socrates": {
+            "site": "Right frontotemporal hemicrania",
+            "onset": "Gradual",
+            "character": ["Throbbing"],
+            "severity": 6,
+        },
+    })
+    res = analyze_patient_case(case_sheet=exp_sheet, lab_report=None)
+    assert res.status_code == 200
+    exp_data = json.loads(res.body.decode("utf-8"))
+    assert exp_data["exploratory_mode"] is True, f"Expected exploratory_mode=True, got {exp_data.get('exploratory_mode')}"
+    assert exp_data["retrieval"]["is_verified"] is False
+    assert exp_data["retrieval"]["matches"] == [], "Exploratory mode should withhold weak unrelated corpus matches"
+    assert exp_data["clinical_synthesis"]["is_exploratory"] is True
+    exp_summary = exp_data["clinical_synthesis"]["clinical_summary"]
+    assert "Meera Joshi" in exp_summary
+    ok_exp, reason_exp = validate_ayurparam_response(exp_summary, patient_name="Meera Joshi", exploratory=True)
+    assert ok_exp, f"Exploratory synthesis failed guardrail ({reason_exp}): {exp_summary}"
+
+    # Verify strict exploratory anti-hallucination guardrail rejects ungrounded citations & Chikitsa
+    fake_cite = "Meera Joshi shows Ardhavabhedaka per Charaka Chikitsa 28/15 and Su.Ni. 4."
+    ok_fake_cite, reason_cite = validate_ayurparam_response(fake_cite, patient_name="Meera Joshi", exploratory=True)
+    assert not ok_fake_cite, f"Must reject ungrounded Samhita citation in exploratory mode: {reason_cite}"
+    fake_shloka = "Meera Joshi presents with Ardhavabhedaka सिरोरुजा भवेत् तीव्रः॥ Screen MRI brain urgently."
+    ok_fake_shloka, _ = validate_ayurparam_response(fake_shloka, patient_name="Meera Joshi", exploratory=True)
+    assert not ok_fake_shloka, "Must reject fabricated Sanskrit danda verse in exploratory mode"
+
+    # Exploratory PDF export also works cleanly
+    exp_pdf = export_clinical_record_pdf(exp_data)
+    assert exp_pdf.status_code == 200
+    assert exp_pdf.body.startswith(b"%PDF-")
+    print("  >>> PASS: Out-of-corpus query routed to Exploratory AyurParam Mode & PDF exported cleanly.", flush=True)
+
     print("\n" + "=" * 70, flush=True)
-    print("🎉 ALL 15 CASE SHEET, KUSHTHA, RAJAYAKSHMA, UDARA & MUTRAKRICHHA TESTS PASSED!", flush=True)
+    print("🎉 ALL 18 CASE SHEET, TRIAGE, PDF & EXPLORATORY MODE TESTS PASSED!", flush=True)
     print("=" * 70, flush=True)
 
 

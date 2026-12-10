@@ -150,6 +150,40 @@ RITU_DIAGNOSTIC_CORRELATION: dict[str, dict[str, str]] = {
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
+_NO_ALLERGY_TOKENS = {
+    "", "nkda", "nka", "nil", "none", "n/a", "na", "no", "negative", "nothing",
+    "no known drug allergies", "no known allergies", "no allergy", "no allergies",
+}
+_NO_ALLERGY_RE = re.compile(
+    r"^(?:nkda|nka|nil|none|n/?a|no\s+(?:known\s+)?(?:drug\s+|food\s+|contrast\s+)?allerg\w*|negative|nothing|no)$",
+    re.IGNORECASE,
+)
+
+
+def _has_documented_allergy(raw_allergies: str) -> bool:
+    """Return True ONLY when a genuine allergen is documented (suppress NKDA / None / Negative)."""
+    if not raw_allergies or not raw_allergies.strip():
+        return False
+    lower = raw_allergies.strip().lower()
+    if any(kw in lower for kw in ("except", "allergic to", "reaction to")):
+        return True
+    cleaned = re.sub(r"[().!,;:\-]+", " ", lower).strip()
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    if not cleaned or cleaned in _NO_ALLERGY_TOKENS:
+        return False
+    if _NO_ALLERGY_RE.match(cleaned):
+        return False
+    if re.match(r"^(?:nkda|nka|nil|none|n/?a|no\s+(?:known\s+)?(?:drug\s+)?allerg)", cleaned, re.IGNORECASE):
+        residual = re.sub(
+            r"\b(?:nkda|nka|nil|none|n/?a|no|known|drug|food|contrast|allergy|allergies|negative|nothing)\b",
+            "",
+            cleaned,
+        ).strip()
+        if not residual:
+            return False
+    return True
+
+
 def _extract_numeric(text: str, pattern: str) -> float | None:
     m = re.search(pattern, text, re.IGNORECASE)
     if not m:
@@ -859,8 +893,8 @@ class SafetyEngine:
         # ======================================================================
         # LAYER 4: PMH, MEDICATION MIMICS & DOCUMENTED ALLERGIES TRIAGE
         # ======================================================================
-        # 4A. Documented Allergies Alert (Contrast Dye / Antibiotic / Drug safety prior to referral)
-        if allergies_lower and allergies_lower not in ("none", "nkda", "no known drug allergies", "nil"):
+        # 4A. Documented Allergies Alert (Suppress NKDA / No Known Drug Allergies / Negative)
+        if _has_documented_allergy(patient.allergies):
             _add_alert(SafetyAlert(
                 layer=SafetyLayer.PMH_MED_ALLERGY,
                 severity=AlertSeverity.WARNING,

@@ -9,8 +9,8 @@ Implements:
   3. Direct Python extraction of structured fields (subtypes, examinations, modern_markers,
      emergency_red_flags, and highlighted matched_lakshanas / matched_markers)
   4. Strict retrieval threshold verification ("Unverified / No exact Samhita match")
-  5. Local Ollama AyurParam (2.9B) concise 3–4 line Diagnostic/Triage clinical_summary
-     with options: {"temperature": 0.15, "repeat_penalty": 1.15, "num_predict": 220}
+  5. Local Ollama AyurParam (2.9B) concise 3-sentence Diagnostic/Triage clinical_summary
+     with options: {"temperature": 0.1, "top_p": 0.85, "repeat_penalty": 1.15, "num_predict": 150, "num_ctx": 2048}
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ COLLECTION_NAME      = os.getenv("QDRANT_COLLECTION",   "samhita_vyadhis")
 EMBED_MODEL          = os.getenv("EMBED_MODEL",         "intfloat/multilingual-e5-small")
 BM25_WEIGHT          = float(os.getenv("BM25_WEIGHT",   "0.4"))
 VECTOR_WEIGHT        = float(os.getenv("VECTOR_WEIGHT", "0.6"))
-SIMILARITY_THRESHOLD = float(os.getenv("SIMILARITY_THRESHOLD", "55.0"))
+SIMILARITY_THRESHOLD = float(os.getenv("SIMILARITY_THRESHOLD", "60.0"))
 OLLAMA_BASE_URL      = os.getenv("OLLAMA_BASE_URL",     "http://localhost:11434")
 OLLAMA_MODEL         = os.getenv("OLLAMA_MODEL",        "hf.co/A-Aryam/AyurParam-GGUF:Q4_K_M")
 
@@ -48,6 +48,17 @@ _STOPWORDS = {
     "with", "and", "the", "for", "from", "into", "over", "under", "high", "low",
     "elevated", "marked", "severe", "pain", "chronic", "acute", "disease", "disorder",
     "mild", "moderate", "normal", "abnormal", "blood", "urine", "test", "level",
+    "day", "days", "week", "weeks", "month", "months", "year", "years", "hour", "hours",
+    "gradual", "sudden", "subacute", "progressive", "duration", "onset", "site", "character",
+    "right", "left", "bilateral", "unilateral", "upper", "lower", "throbbing",
+    "और", "में", "मैं", "भी", "है", "हैं", "का", "की", "के", "से", "को", "पर",
+}
+
+_DURATION_STOPWORDS = {
+    "day", "days", "week", "weeks", "month", "months", "year", "years", "hour", "hours",
+    "gradual", "sudden", "subacute", "progressive", "duration", "onset", "site", "character",
+    "right", "left", "bilateral", "unilateral", "upper", "lower", "throbbing", "and", "with",
+    "the", "for", "from", "और", "में", "मैं", "भी", "है", "हैं", "का", "की", "के", "से", "को", "पर",
 }
 
 
@@ -164,6 +175,7 @@ class VyadhiResult:
     vector_score:         float = 0.0
     bm25_score:           float = 0.0
     hybrid_score:         float = 0.0
+    has_exact_evidence:   bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize ONLY diagnostic, examination, and red-flag triage fields (no Chikitsa/Pathya)."""
@@ -209,8 +221,9 @@ class VyadhiResult:
 # ── BM25 corpus builder ───────────────────────────────────────────────────────
 
 def _tokenize(text: str) -> list[str]:
-    """Tokenize Sanskrit, Hindi, and English terms cleanly."""
-    return re.sub(r"[^\w\s]", " ", text.lower()).split()
+    """Tokenize Sanskrit, Hindi (preserving Devanagari matras), and English terms cleanly."""
+    raw = re.sub(r"[^\w\s\u0900-\u097F]", " ", text.lower()).split()
+    return [t for t in raw if len(t) >= 2 and not t.isdigit() and t not in _DURATION_STOPWORDS]
 
 
 def _build_bm25_corpus(payloads: list[dict]):
@@ -345,9 +358,9 @@ class HybridSearchEngine:
         if hasattr(raw_bm25_scores, "tolist"):
             raw_bm25_scores = raw_bm25_scores.tolist()
 
-        max_bm25 = max(raw_bm25_scores) if raw_bm25_scores else 1.0
-        if max_bm25 <= 0.0:
-            max_bm25 = 1.0
+        max_bm25 = max(raw_bm25_scores) if raw_bm25_scores else 0.0
+        # Enforce an absolute BM25 floor so single trivial token hits never inflate b_norm to 1.0
+        bm25_denom = max(max_bm25, 13.0)
 
         bm25_scores: dict[int, float] = {}
         for local_idx, score in enumerate(raw_bm25_scores):
@@ -362,9 +375,10 @@ class HybridSearchEngine:
         for pid in self._ids:
             v_score = vec_scores.get(pid, 0.0)
             b_score = bm25_scores.get(pid, 0.0)
-            b_norm  = min(1.0, b_score / max_bm25) if max_bm25 > 0 else 0.0
+            v_norm  = max(0.0, min(1.0, (v_score - 0.74) / 0.16))
+            b_norm  = min(1.0, b_score / bm25_denom) if bm25_denom > 0 else 0.0
 
-            combined_score = (w_vec * v_score) + (w_bm25 * b_norm)
+            combined_score = (w_vec * v_norm) + (w_bm25 * b_norm)
             match_percentage = round(min(100.0, max(0.0, combined_score * 100.0)), 1)
 
             scored.append({
@@ -397,6 +411,15 @@ class HybridSearchEngine:
 
             matched_lak = _find_matched_items(query_token_set, lakshanas)
             matched_mrk = _find_matched_items(query_token_set, modern_markers)
+            matched_name = _find_matched_items(
+                query_token_set,
+                [
+                    payload.get("vyadhi_name", ""),
+                    payload.get("sanskrit_name", ""),
+                    payload.get("pratyatma_lakshana", ""),
+                ],
+            )
+            has_evidence = bool(matched_lak or matched_mrk or matched_name)
 
             results.append(
                 VyadhiResult(
@@ -425,6 +448,7 @@ class HybridSearchEngine:
                     vector_score         = item["vector_score"],
                     bm25_score           = item["bm25_score"],
                     hybrid_score         = item["hybrid_score"],
+                    has_exact_evidence   = has_evidence,
                 )
             )
 
@@ -437,17 +461,19 @@ class HybridSearchEngine:
         threshold: float | None = None,
     ) -> tuple[list[VyadhiResult], bool, str]:
         """
-        Search and evaluate whether the top match meets the clinical verification threshold.
+        Search and evaluate whether the top match meets both the calibrated threshold
+        and direct Samhita symptom/biomarker domain overlap. Otherwise triggers Exploratory Mode.
         """
         thresh = threshold if threshold is not None else self.similarity_threshold
         results = self.search(query=query, top_k=top_k)
 
         if not results:
-            return [], False, "Unverified / No exact Samhita match"
+            return [], False, "Exploratory AyurParam Mode (No Samhita corpus match)"
 
         top_match = results[0]
-        if top_match.match_percentage < thresh:
-            return results, False, "Unverified / No exact Samhita match"
+        has_corpus_signal = top_match.has_exact_evidence or top_match.bm25_score >= 8.0
+        if top_match.match_percentage < thresh or not has_corpus_signal:
+            return results, False, "Exploratory AyurParam Mode (No verified Samhita corpus match)"
 
         return results, True, "Verified Samhita Match"
 
@@ -455,15 +481,346 @@ class HybridSearchEngine:
 # ── AyurParam Ollama Diagnostic Synthesis (3–4 Lines ONLY, Zero Chikitsa) ─────
 
 AYURPARAM_SYSTEM_PROMPT = (
-    "You are AyurParam, an Ayurvedic Diagnostic & Red-Flag Triage assistant for BAMS Vaidyas.\n"
-    "STRICT RULES:\n"
-    "- Write ONLY a concise 3-to-4 line clinical_summary explaining:\n"
-    "  Line 1: Why the patient's Lakshanas and lab markers match the primary Vyadhi & Dosha-Dushya Samprapti.\n"
-    "  Line 2: Subtype / clinical phenotype differentiation (e.g. Sthula vs Krisha, Sama vs Nirama, or mimic #2 differential).\n"
-    "  Line 3: Priority bedside Ashtasthana/modern examination & emergency/rule-out watchpoint.\n"
-    "- NEVER output herbs, formulations, Chikitsa, dosages, Pathya, or Apathya.\n"
-    "- Be direct, clinical, and factual based only on the context provided."
+    "You are AyurParam, a Zero-Chikitsa Clinical Triage Synthesizer for BAMS Vaidyas.\n"
+    "OUTPUT FORMAT — EXACTLY 3 SHORT PLAIN-TEXT CLINICAL SENTENCES (MAX 75 WORDS TOTAL):\n"
+    "Sentence 1: Start directly with the patient's name and correlate symptoms, Dosha/Ama, and current season with the Top Matched Vyadhi.\n"
+    "Sentence 2: Correlate abnormal lab biomarkers with secondary differentials or rule-out traps (e.g., SLE overlap, Pandu/low Hb).\n"
+    "Sentence 3: Name the single most urgent bedside Pariksha or red-flag rule-out to verify immediately.\n"
+    "STRICT PROHIBITIONS:\n"
+    "- NEVER write an intro line ('Based on the given information', 'Here are key points') or markdown bold headings (**...**).\n"
+    "- NEVER suggest herbs, Aushadhi, formulations, dosages, Panchakarma, or Pathya-Apathya/diet.\n"
+    "- NEVER start with 'In this video' or treat any season name (Ritu, Hemanta, Sharad, Vasanta) as a person's name.\n"
+    "- NEVER invent Sanskrit words or stop mid-sentence."
 )
+
+AYURPARAM_EXPLORATORY_SYSTEM_PROMPT = (
+    "You are AyurParam operating in STRICT EXPLORATORY DIAGNOSTIC MODE for BAMS Vaidyas.\n"
+    "These patient symptoms fall OUTSIDE the verified 15-Vyadhi Samhita corpus.\n"
+    "Write ONE tight clinical paragraph of 3 short sentences (maximum 80 words total):\n"
+    "(1) State the patient's name with 1-2 plausible Ayurvedic Dosha-Srotas + modern provisional differentials matching the input symptoms.\n"
+    "(2) State key abnormal labs or urgent red-flag differentials to exclude.\n"
+    "(3) Recommend priority bedside physical and Ashtasthana checks the Vaidya should perform next.\n"
+    "STRICT ANTI-HALLUCINATION RULES:\n"
+    "- DIAGNOSIS ONLY: NEVER suggest herbs, Aushadhi, formulations, dosages, Panchakarma, treatment, or Pathya-Apathya/diet.\n"
+    "- ZERO FAKE CITATIONS OR EXAMS: NEVER invent Samhita Adhyaya/Shloka numbers, Sanskrit verses, or past-tense exam findings ('Examination revealed...', unstated colors/grades).\n"
+    "- NEVER start with 'In this video', 'Based on the provided information', or markdown headings (**...**).\n"
+    "- NEVER treat any season name (Ritu, Hemanta, Sharad, Vasanta, Grishma) as a person's name."
+)
+
+_EXPLORATORY_FAKE_CITATION_RE = re.compile(
+    r"॥|"
+    r"\b(?:Ca|Ch|Su|Ma|A\.?H\.?)\s*\.\s*(?:Chi|Ni|Su|Ut|Ka|Sh|Si)\s*\.\s*\d+|"
+    r"\b(?:Charaka|Sushruta|Madhava\s+Nidana|Ashtanga\s+Hridaya)\s+(?:Samhita\s*,?\s*)?"
+    r"(?:Chikitsa|Nidana|Sutra|Uttara|Sharira|Kalpa)?\s*(?:Sthana|Tantra|Adhyaya)?\s*\d+|"
+    r"\b(?:Adhyaya|Shloka|Verse)\s+\d+",
+    re.IGNORECASE,
+)
+
+_HALLUCINATION_PHRASES = (
+    "in this video",
+    "youtube",
+    "subscribe",
+    "hello everyone",
+    "hi guys",
+    "welcome back",
+    "thanks for watching",
+    "in this episode",
+    "ritukshaya",
+    "hemanta desha",
+    "based on the given information",
+    "based on the provided information",
+    "here are some key points",
+    "support this connection",
+)
+
+_CHIKITSA_LEAK_RE = re.compile(
+    r"\b(?:"
+    r"guggulu|kwath|kashaya|churna|vati|gutika|ghrita|asava|arishta|bhasma|rasayana|"
+    r"panchakarma|virechana|vamana|basti|nasya|raktamokshana|langhana|swedana|snehana|lepa|"
+    r"pathya|apathya|ashwagandha|guduchi|shunthi|triphala|gokshura|punarnava|eranda|"
+    r"simhanada|yogaraja|dashamoola|giloy|methotrexate|hydroxychloroquine|prednisolone|"
+    r"metformin|insulin|prescribe|dosage|"
+    r"mg\s+(?:daily|twice|thrice|od|bd|tds)|"
+    r"start\s+(?:therapy|medication|nsaid|steroid|antibiotic)|"
+    r"take\s+[^\n.]{0,25}\btablets?|"
+    r"avoid\s+(?:curd|yogurt|dairy|heavy meals|cold water)"
+    r")\b|\btaila\b(?!\s*bindu)",
+    re.IGNORECASE,
+)
+
+
+def _truncate_words(text: str, max_words: int) -> str:
+    words = (text or "").split()
+    if len(words) <= max_words:
+        return " ".join(words)
+    return " ".join(words[:max_words]) + "..."
+
+
+def _clean_ritu_label(ritu: str) -> str:
+    raw = (ritu or "").strip()
+    if not raw or raw.lower() == "not specified":
+        return ""
+    # Convert "Hemanta (हेमन्त • Early Winter)" -> "Hemanta (Early Winter)"
+    cleaned = re.sub(r"\([^)]*[•·]\s*([^)]+)\)", r"(\1)", raw)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def _compact_lab_summary(abnormal_labs: str, max_items: int = 5) -> str:
+    """Compact abnormal biomarker strings cleanly at marker boundaries without clipping values."""
+    if not abnormal_labs:
+        return ""
+    items: list[str] = []
+    for raw_item in abnormal_labs.split(";"):
+        item = re.sub(r"\s*\([^)]+\)(?=\s*:)", "", raw_item).strip()
+        if item:
+            items.append(item)
+        if len(items) >= max_items:
+            break
+    return "; ".join(items)
+
+
+def validate_ayurparam_response(
+    response_text: str,
+    patient_name: str = "",
+    done_reason: str = "",
+    exploratory: bool = False,
+) -> tuple[bool, str]:
+    """Reject empty, truncated, verbose, off-script, fake-cited, or Chikitsa-leaking LLM responses."""
+    cleaned = (response_text or "").strip()
+    words = cleaned.split()
+    if len(cleaned) < 25 or len(words) < 8:
+        return False, "empty_or_too_short"
+
+    if done_reason == "length" or not cleaned.endswith((".", "!", "?", "।", "॥")):
+        return False, "truncated_incomplete_sentence"
+
+    paragraphs = [line.strip() for line in cleaned.splitlines() if line.strip()]
+    max_words = 175 if exploratory else 115
+    if len(paragraphs) > 4 or len(words) > max_words:
+        return False, "exceeds_concise_limit"
+
+    lower = cleaned.lower()
+    for phrase in _HALLUCINATION_PHRASES:
+        if phrase in lower:
+            return False, f"hallucination_phrase:{phrase}"
+
+    if "ritu" not in (patient_name or "").strip().lower():
+        if re.search(r"(?<!ayurvedic\s)\britu\b(?!\s+season)", cleaned, re.IGNORECASE):
+            return False, "confused_ritu_with_patient"
+
+    if exploratory and _EXPLORATORY_FAKE_CITATION_RE.search(cleaned):
+        return False, "exploratory_ungrounded_citation"
+
+    if _CHIKITSA_LEAK_RE.search(cleaned):
+        return False, "chikitsa_leakage"
+
+    return True, "ok"
+
+
+def build_exploratory_ayurparam_prompt(
+    patient_context: dict[str, Any],
+    lab_markers_summary: str = "",
+    safety_summary: str = "",
+) -> str:
+    """Build concise, natural-language exploratory prompt (<100 words) free of unrelated corpus guesses."""
+    case_sheet = patient_context.get("case_sheet") or {}
+    demo = case_sheet.get("demographics") or {}
+    pc = case_sheet.get("presenting_complaint") or {}
+    hpc = case_sheet.get("hpc_socrates") or {}
+    ros = case_sheet.get("ros") or {}
+
+    name = (patient_context.get("name") or demo.get("name") or "").strip()
+    age = patient_context.get("age") if patient_context.get("age") is not None else demo.get("age")
+    sex = (patient_context.get("gender") or demo.get("sex") or "").strip()
+    age_str = (
+        str(int(age))
+        if isinstance(age, (int, float)) and float(age).is_integer()
+        else (str(age) if age is not None else "Adult")
+    )
+    patient_label = name if name and name.lower() != "anonymous" else "Unidentified patient"
+    lines: list[str] = [f"Patient: {patient_label}, {age_str}-year-old {sex or 'patient'}"]
+
+    ritu_clean = _clean_ritu_label(str(patient_context.get("ritu") or demo.get("ritu") or ""))
+    if ritu_clean:
+        lines.append(f"Current Season (Ayurvedic Ritu): {ritu_clean}")
+
+    complaint = (
+        patient_context.get("chief_complaint")
+        or pc.get("complaint")
+        or patient_context.get("lakshanas")
+        or ""
+    ).strip()
+    duration = (patient_context.get("duration") or pc.get("duration") or "").strip()
+    if complaint:
+        dur_suffix = f" ({duration})" if duration else ""
+        lines.append(f"Chief Complaint & Duration: {_truncate_words(complaint, 22)}{dur_suffix}")
+
+    hpc_bits = []
+    if hpc.get("onset"):
+        hpc_bits.append(f"{str(hpc['onset']).lower()} onset")
+    if hpc.get("site"):
+        hpc_bits.append(f"affecting {hpc['site']}")
+    if hpc.get("associations"):
+        hpc_bits.append(f"accompanied by {hpc['associations']}")
+    if hpc_bits:
+        lines.append(f"Clinical Context: {_truncate_words(', '.join(hpc_bits), 16)}")
+
+    ros_items: list[str] = []
+    for vals in ros.values():
+        if isinstance(vals, list):
+            ros_items.extend(vals)
+    if ros_items:
+        lines.append(f"Review of Systems: {_truncate_words(', '.join(ros_items[:5]), 12)}")
+
+    abnormal_labs = (patient_context.get("abnormal_labs") or "").strip()
+    if not abnormal_labs and lab_markers_summary and "No specific" not in lab_markers_summary:
+        abnormal_labs = lab_markers_summary.strip()
+    if abnormal_labs:
+        lines.append(f"Abnormal Lab Biomarkers: {_compact_lab_summary(abnormal_labs, max_items=5)}")
+
+    safety_highlights = patient_context.get("safety_highlights") or []
+    red_flags = "; ".join(str(s).strip() for s in safety_highlights[:3] if str(s).strip()) or safety_summary.strip()
+    if red_flags:
+        lines.append(f"Active Mandatory Rule-Outs / Red Flags: {_truncate_words(red_flags, 16)}")
+
+    lines.append(f"Exploratory Provisional Diagnosis for {patient_label}:")
+    prompt_text = "\n".join(lines)
+    words = prompt_text.split()
+    return " ".join(words[:95]) if len(words) > 95 else prompt_text
+
+
+def _build_exploratory_deterministic_synthesis(
+    patient_context: dict[str, Any],
+    safety_summary: str = "",
+) -> str:
+    """Grounded, non-hallucinating 3-line exploratory synthesis when Ollama is unreachable/rejected."""
+    case_sheet = patient_context.get("case_sheet") or {}
+    demo = case_sheet.get("demographics") or {}
+    pc = case_sheet.get("presenting_complaint") or {}
+    ros = case_sheet.get("ros") or {}
+
+    name = (patient_context.get("name") or demo.get("name") or "").strip()
+    age_raw = patient_context.get("age") if patient_context.get("age") is not None else demo.get("age")
+    sex = (patient_context.get("gender") or demo.get("sex") or "").strip()
+    age_str = (
+        str(int(float(age_raw)))
+        if age_raw is not None and float(age_raw).is_integer()
+        else (str(age_raw) if age_raw is not None else "")
+    )
+    patient_ref = (
+        f"{name} ({age_str}y {sex})".strip()
+        if (name and name.lower() != "anonymous" and (age_str or sex))
+        else (name or f"this {age_str}y {sex} patient".strip())
+    )
+    ritu_clean = _clean_ritu_label(str(patient_context.get("ritu") or demo.get("ritu") or ""))
+    ritu_phrase = f" during {ritu_clean}" if ritu_clean else ""
+    complaint = _truncate_words(
+        (patient_context.get("chief_complaint") or pc.get("complaint") or patient_context.get("lakshanas") or "").strip(),
+        18,
+    )
+
+    ros_active = [
+        sys_name.upper()
+        for sys_name, vals in ros.items()
+        if isinstance(vals, list) and vals
+    ]
+    ros_note = f" across {', '.join(ros_active)} systems" if ros_active else ""
+
+    abnormal_labs = _compact_lab_summary((patient_context.get("abnormal_labs") or "").strip(), max_items=4)
+    lab_line = (
+        f"Abnormal findings ({abnormal_labs}) require targeted etiologic correlation alongside active rule-out guards ({_truncate_words(safety_summary, 14) or 'acute red-flag screening'})."
+        if abnormal_labs
+        else (
+            f"Active safety guardrails ({_truncate_words(safety_summary, 14)}) must be cleared urgently before settling on a non-urgent functional impression."
+            if safety_summary
+            else "Obtain baseline CBC, ESR/CRP, metabolic panel, and system-specific imaging since no verified 15-Vyadhi corpus entry matched cleanly."
+        )
+    )
+
+    return (
+        f"In {patient_ref}{ritu_phrase}, presenting symptoms ({complaint or 'unclassified pattern'}{ros_note}) fall outside the verified 15-Vyadhi corpus and require direct Srotas-level Dosha–Dushya differential diagnosis rather than forced corpus labeling.\n"
+        f"{lab_line}\n"
+        f"Prioritize targeted modern physical + neurological/regional examination alongside Ashtasthana Pariksha (Nadi, Jihva, Mala, Mutra, Sparsha) before finalizing diagnosis."
+    )
+
+
+def build_ayurparam_prompt(
+    patient_context: dict[str, Any],
+    top_vyadhis: list[VyadhiResult],
+    lab_markers_summary: str = "",
+    safety_summary: str = "",
+) -> str:
+    """
+    Build clean natural-language clinical prose (<100 words) for AyurParam 2.9B.
+    Avoids raw key-value shorthand (e.g. 'PC:', 'Ritu:') that triggers LLM hallucinations.
+    """
+    case_sheet = patient_context.get("case_sheet") or {}
+    demo = case_sheet.get("demographics") or {}
+    pc = case_sheet.get("presenting_complaint") or {}
+
+    name = (patient_context.get("name") or demo.get("name") or "").strip()
+    age = patient_context.get("age") if patient_context.get("age") is not None else demo.get("age")
+    sex = (patient_context.get("gender") or demo.get("sex") or "").strip()
+    age_str = (
+        str(int(age))
+        if isinstance(age, (int, float)) and float(age).is_integer()
+        else (str(age) if age is not None else "Adult")
+    )
+    patient_label = name if name and name.lower() != "anonymous" else "Unidentified patient"
+    patient_line = f"Patient: {patient_label}, {age_str}-year-old {sex or 'patient'}"
+    if patient_context.get("is_pregnant") or demo.get("is_pregnant"):
+        patient_line += " (Pregnant)"
+    elif patient_context.get("is_lactating") or demo.get("is_lactating"):
+        patient_line += " (Lactating)"
+
+    lines: list[str] = [patient_line]
+
+    ritu_clean = _clean_ritu_label(str(patient_context.get("ritu") or demo.get("ritu") or ""))
+    if ritu_clean:
+        lines.append(f"Current Season (Ayurvedic Ritu): {ritu_clean}")
+
+    location = (patient_context.get("location_desha") or demo.get("location_desha") or "").strip()
+    if location:
+        lines.append(f"Region (Desha): {_truncate_words(location, 6)}")
+
+    complaint = (
+        patient_context.get("chief_complaint")
+        or pc.get("complaint")
+        or patient_context.get("lakshanas")
+        or ""
+    ).strip()
+    duration = (patient_context.get("duration") or pc.get("duration") or "").strip()
+    if complaint:
+        dur_suffix = f" ({duration})" if duration else ""
+        lines.append(f"Chief Complaint & Duration: {_truncate_words(complaint, 18)}{dur_suffix}")
+
+    if top_vyadhis:
+        top = top_vyadhis[0]
+        top_name = top.vyadhi_name.split("(")[0].strip()
+        lines.append(f"Top Matched Vyadhi: {top_name} ({top.match_percentage:.0f}%)")
+        if len(top_vyadhis) > 1:
+            others = ", ".join(
+                f"{v.vyadhi_name.split('(')[0].strip()} ({v.match_percentage:.0f}%)"
+                for v in top_vyadhis[1:3]
+            )
+            lines.append(f"Other Ranked Differentials: {others}")
+
+    abnormal_labs = (patient_context.get("abnormal_labs") or "").strip()
+    if not abnormal_labs and lab_markers_summary and "No specific" not in lab_markers_summary:
+        abnormal_labs = lab_markers_summary.strip()
+    if abnormal_labs:
+        lines.append(f"Abnormal Lab Biomarkers: {_compact_lab_summary(abnormal_labs, max_items=5)}")
+
+    safety_highlights = patient_context.get("safety_highlights") or []
+    red_flags = "; ".join(str(s).strip() for s in safety_highlights[:3] if str(s).strip()) or safety_summary.strip()
+    if red_flags:
+        lines.append(f"Active Mandatory Rule-Outs / Red Flags: {_truncate_words(red_flags, 16)}")
+
+    prompt_text = "\n".join(lines)
+    words = prompt_text.split()
+    if len(words) > 95:
+        prompt_text = " ".join(words[:95])
+    return prompt_text
 
 
 def flatten_case_sheet_summary(
@@ -473,114 +830,198 @@ def flatten_case_sheet_summary(
 ) -> str:
     """
     Flatten ONLY filled/checked fields from the 8-step clinical case sheet
-    into a concise clinical summary string (<100 words total when passed to AyurParam).
+    into clean natural-language clinical prose (<100 words total).
     """
     if not case_sheet:
         return ""
 
     parts: list[str] = []
 
-    # Step 1: Demographics (omit Name for privacy/compactness; keep clinical descriptors)
     demo = case_sheet.get("demographics") or {}
-    demo_bits: list[str] = []
-    if demo.get("age") is not None:
-        demo_bits.append(f"{demo['age']}y")
-    if demo.get("sex"):
-        demo_bits.append(str(demo["sex"]))
-    if demo.get("ritu"):
-        demo_bits.append(f"Ritu:{demo['ritu']}")
-    if demo.get("location_desha"):
-        demo_bits.append(f"Desha:{demo['location_desha']}")
+    name = (demo.get("name") or "").strip() or "Unidentified patient"
+    age = demo.get("age")
+    sex = (demo.get("sex") or "").strip()
+    age_str = str(int(age)) if isinstance(age, (int, float)) and float(age).is_integer() else (str(age) if age is not None else "")
+    demo_desc = ", ".join(bit for bit in [name, f"{age_str}-year-old {sex}".strip() if (age_str or sex) else ""] if bit)
     if demo.get("is_pregnant"):
-        demo_bits.append("Pregnant")
+        demo_desc += " (Pregnant)"
     if demo.get("is_lactating"):
-        demo_bits.append("Lactating")
-    if demo_bits:
-        parts.append("Demo:" + " ".join(demo_bits))
+        demo_desc += " (Lactating)"
+    if demo_desc:
+        parts.append(f"Patient: {demo_desc}")
 
-    # Step 2: Presenting Complaint + Duration
+    ritu_clean = _clean_ritu_label(str(demo.get("ritu") or ""))
+    if ritu_clean:
+        parts.append(f"Current Season (Ayurvedic Ritu): {ritu_clean}")
+    if demo.get("location_desha"):
+        parts.append(f"Region (Desha): {demo['location_desha']}")
+
     pc = case_sheet.get("presenting_complaint") or {}
     if pc.get("complaint"):
         dur = f" ({pc['duration']})" if pc.get("duration") else ""
-        parts.append(f"PC:{pc['complaint']}{dur}")
+        parts.append(f"Chief Complaint: {pc['complaint']}{dur}")
 
-    # Step 3: HPC (SOCRATES — only non-empty)
     hpc = case_sheet.get("hpc_socrates") or {}
     hpc_bits: list[str] = []
     if hpc.get("site"):
-        hpc_bits.append(f"Site:{hpc['site']}")
+        hpc_bits.append(f"site {hpc['site']}")
     if hpc.get("onset"):
-        hpc_bits.append(f"Onset:{hpc['onset']}")
+        hpc_bits.append(f"onset {hpc['onset']}")
     if hpc.get("character"):
         chars = hpc["character"] if isinstance(hpc["character"], list) else [hpc["character"]]
         if chars:
-            hpc_bits.append(f"Char:{','.join(chars)}")
-    if hpc.get("radiation"):
-        hpc_bits.append(f"Rad:{hpc['radiation']}")
+            hpc_bits.append(", ".join(chars))
     if hpc.get("associations"):
-        hpc_bits.append(f"Assoc:{hpc['associations']}")
+        hpc_bits.append(f"with {hpc['associations']}")
     if hpc.get("periodicity"):
-        hpc_bits.append(f"Time:{hpc['periodicity']}")
+        hpc_bits.append(f"timing {hpc['periodicity']}")
     if hpc.get("severity") is not None:
-        hpc_bits.append(f"Sev:{hpc['severity']}/10")
+        hpc_bits.append(f"severity {hpc['severity']}/10")
     if hpc_bits:
-        parts.append("HPC:" + " ".join(hpc_bits))
+        parts.append("HPC: " + "; ".join(hpc_bits))
 
-    # Step 4: PMH
     pmh = case_sheet.get("pmh") or {}
-    pmh_bits: list[str] = []
-    if pmh.get("conditions"):
-        pmh_bits.extend(pmh["conditions"])
+    pmh_bits = list(pmh.get("conditions") or [])
     if pmh.get("surgeries"):
-        pmh_bits.append(f"Surg:{pmh['surgeries']}")
+        pmh_bits.append(pmh["surgeries"])
     if pmh.get("infectious_history"):
-        pmh_bits.append(f"Inf:{pmh['infectious_history']}")
+        pmh_bits.append(pmh["infectious_history"])
     if pmh_bits:
-        parts.append("PMH:" + ",".join(pmh_bits))
+        parts.append("PMH: " + ", ".join(pmh_bits))
 
-    # Step 5: Drug History & Allergies
     drugs = case_sheet.get("drug_allergy") or {}
     if drugs.get("current_medications"):
-        parts.append(f"Meds:{drugs['current_medications']}")
+        parts.append(f"Medications: {drugs['current_medications']}")
     if drugs.get("allergies"):
-        parts.append(f"Allergy:{drugs['allergies']}")
+        parts.append(f"Allergies: {drugs['allergies']}")
 
-    # Step 6: Family History
     fhx = case_sheet.get("family_history") or {}
     fhx_bits = list(fhx.get("conditions") or [])
     if fhx.get("notes"):
         fhx_bits.append(fhx["notes"])
     if fhx_bits:
-        parts.append("FHx:" + ",".join(fhx_bits))
+        parts.append("Family History: " + ", ".join(fhx_bits))
 
-    # Step 7: Social & Personal (non-empty)
-    soc = case_sheet.get("social_personal") or {}
-    soc_bits = [
-        f"{k}:{v}"
-        for k, v in soc.items()
-        if isinstance(v, str) and v.strip()
-    ]
-    if soc_bits:
-        parts.append("Soc:" + " ".join(soc_bits[:3]))
-
-    # Step 8: ROS (only checked items)
     ros = case_sheet.get("ros") or {}
     ros_items: list[str] = []
     for sys_items in ros.values():
         if isinstance(sys_items, list):
             ros_items.extend(sys_items)
     if ros_items:
-        parts.append("ROS:" + ",".join(ros_items))
+        parts.append("ROS: " + ", ".join(ros_items[:6]))
 
-    # Lab biomarkers
     if lab_markers_summary and "No specific" not in lab_markers_summary:
-        parts.append(f"Labs:{lab_markers_summary}")
+        parts.append(f"Labs: {lab_markers_summary}")
 
     flattened = " | ".join(parts)
     words = flattened.split()
     if len(words) > max_words:
         flattened = " ".join(words[:max_words])
     return flattened
+
+
+def _build_deterministic_synthesis(
+    patient_context: dict[str, Any],
+    top: VyadhiResult,
+    second: VyadhiResult | None,
+) -> str:
+    """Construct a crisp, personalized 3-sentence clinical synthesis when Ollama falls back."""
+    v_lower = top.vyadhi_name.lower()
+    name = (patient_context.get("name") or "").strip()
+    age_raw = patient_context.get("age")
+    age_val = float(age_raw or 35)
+    age_str = (
+        str(int(age_val))
+        if float(age_val).is_integer()
+        else str(age_val)
+    ) if age_raw is not None else ""
+    sex = (patient_context.get("gender") or "").strip()
+    is_preg = bool(patient_context.get("is_pregnant", False))
+
+    if name and name.lower() != "anonymous":
+        patient_ref = f"{name} ({age_str}y {sex})".strip() if (age_str or sex) else name
+    else:
+        patient_ref = f"this {age_str}y {sex} patient".strip()
+
+    ritu_clean = _clean_ritu_label(str(patient_context.get("ritu") or ""))
+    ritu_phrase = f" during {ritu_clean}" if ritu_clean else ""
+    diff_note = f" over {second.vyadhi_name.split('(')[0].strip()} ({second.match_percentage:.1f}%)" if second else ""
+    abnormal_labs = (patient_context.get("abnormal_labs") or "").strip()
+    compact_labs = _compact_lab_summary(abnormal_labs, max_items=5)
+    lab_clause = f"Abnormal biomarkers ({compact_labs})" if compact_labs else "Diagnostic biomarkers"
+
+    if "prameha" in v_lower or "madhumeha" in v_lower:
+        phenotype = (
+            "Young/lean Krisha Pramehi (Vataja / potential Type 1 DM or LADA)"
+            if (age_val < 30 or any(w in patient_context.get("lakshanas", "").lower() for w in ["krisha", "lean", "weight loss"]))
+            else "Kapha-Meda dominant Sthula Pramehi vs. Pittaja-Vataja subtype"
+        )
+        preg_note = " In pregnancy, prioritize 75g OGTT/DIPSI to separate GDM from renal glycosuria." if is_preg else ""
+        return (
+            f"In {patient_ref}{ritu_phrase}, presentation aligns with Prameha / Madhumeha ({top.match_percentage:.1f}%{diff_note}) via Bahudrava Shleshma and Dasha Dushya dushti.\n"
+            f"{lab_clause} guide subtyping into {phenotype} alongside urinalysis, HbA1c, and Fasting C-Peptide.{preg_note}\n"
+            f"Immediately perform Mutra/Taila Bindu Pariksha, monofilament neuropathy check, and screen blood/urine ketones plus pH if glucose exceeds 250 mg/dL (DKA/HHS rule-out)."
+        )
+    if "amavata" in v_lower:
+        lab_detail = (
+            f"{lab_clause} confirm active systemic inflammation distinguishing Amavata from non-inflammatory Sandhivata, while warranting mimic checks for SLE overlap and Pandu."
+            if abnormal_labs
+            else "Prolonged morning stiffness (>60 min), symmetrical polyarthritis, and elevated CRP/ESR separate systemic Amavata from degenerative Sandhivata or SLE."
+        )
+        return (
+            f"In {patient_ref}{ritu_phrase}, symmetrical joint stiffness and swelling align with Amavata ({top.match_percentage:.1f}%{diff_note}), driven by Ama-obstructed Vata (Srotovibandha) and Agnimandya.\n"
+            f"{lab_detail}\n"
+            f"Verify Jihva Pariksha (Samalepa coating) and DAS28 small-joint tenderness today, confirm Anti-CCP/ANA, and urgently rule out cardiac Hridgraha or septic monoarthritis."
+        )
+    if "visarpa" in v_lower:
+        return (
+            f"In {patient_ref}{ritu_phrase}, rapid centrifugal Pitta-Rakta-Twak spread (Drutagati) matches Visarpa ({top.match_percentage:.1f}%{diff_note}).\n"
+            f"{lab_clause} assist in separating localized erysipelas or herpes zoster from deeper Agneya, Kardama, or Abhyantara Visarpa.\n"
+            f"Pen-demarcate the erythema margin immediately and triage vitals for sepsis, shock, soft-tissue crepitus, or facial Hutchinson's sign."
+        )
+    if "pandu" in v_lower:
+        return (
+            f"In {patient_ref}{ritu_phrase}, Pitta-predominant Dhatu-shaithilya and Rasa-Rakta depletion match Pandu Roga ({top.match_percentage:.1f}%{diff_note}).\n"
+            f"{lab_clause} guide stratification between Mridbhakshanajanya microcytic anemia, Pittaja/Kamala hemolysis, and megaloblastic deficiency via MCV, Ferritin, and Bilirubin.\n"
+            f"Inspect conjunctiva, nailbeds, calf tenderness, and scleral icterus, and escalate urgently if Hb falls below 7.0 g/dL or dyspnea at rest develops."
+        )
+    if "amlapitta" in v_lower:
+        return (
+            f"In {patient_ref}{ritu_phrase}, Vidagdha Pitta in Amashaya producing Hrit-Kantha Daha and Amlodgara aligns with Amlapitta ({top.match_percentage:.1f}%{diff_note}).\n"
+            f"{lab_clause} help separate Urdhwaga/Adhoga Amlapitta from palpable abdominal Gulma or hepato-biliary inflammation.\n"
+            f"Before attributing retrosternal burning to Amlapitta, urgently exclude Acute Coronary Syndrome (ECG + Troponin) and GI hemorrhage alarms (melena or hematemesis)."
+        )
+    if "raktapitta" in v_lower:
+        return (
+            f"In {patient_ref}{ritu_phrase}, spontaneous non-traumatic bleeding driven by Ushna-Tikshna Pitta matches Raktapitta ({top.match_percentage:.1f}%{diff_note}).\n"
+            f"{lab_clause} help differentiate single-tract Urdhwaga/Adhoga bleeding from severe Ubhayaga or Tiryag coagulopathy.\n"
+            f"Verify orthostatic shock vitals immediately, obtain STAT CBC (Platelets) and PT/INR, and rule out airway-threatening hemoptysis or hematemesis."
+        )
+    if "gulma" in v_lower:
+        return (
+            f"In {patient_ref}{ritu_phrase}, localized abdominal distension and colicky pain align with Gulma ({top.match_percentage:.1f}%{diff_note}) centered on Vata obstruction.\n"
+            f"{lab_clause} distinguish shifting spastic Vataja masses from fixed Ashmopama Sannipataja masses and female Rakta Gulma.\n"
+            f"In reproductive-age females, obtain STAT Beta-hCG and pelvic USG prior to deep abdominal palpation to rule out pregnancy or ectopic gestation."
+        )
+    if "rajayakshma" in v_lower:
+        return (
+            f"In {patient_ref}{ritu_phrase}, progressive Dhatukshaya and chronic pulmonary features match Rajayakshma ({top.match_percentage:.1f}%{diff_note}).\n"
+            f"{lab_clause} support staging Trirupa/Shadrupa vs. Ekadasha Rupa progression alongside Sputum AFB/CBNAAT and Chest X-Ray.\n"
+            f"Immediately screen for hemoptysis (Raktashthivana) or AFB positivity and initiate urgent respiratory isolation and hospital workup if present."
+        )
+    if "jwara" in v_lower:
+        return (
+            f"In {patient_ref}{ritu_phrase}, fever with Santapa and Swedavrodha aligns with {top.vyadhi_name.split('(')[0].strip()} ({top.match_percentage:.1f}%{diff_note}).\n"
+            f"{lab_clause} clarify Ama vs. Pachyamana/Nirama staging alongside cyclic Vishama periodicity and infectious mimics.\n"
+            f"Examine tongue coating (Paridagdha Jihwa), spleen size, and Dengue/malaria/Widal markers, escalating urgently for sepsis or sensorium changes."
+        )
+
+    matched_str = ", ".join(top.matched_lakshanas[:3]) if top.matched_lakshanas else ", ".join(top.lakshanas[:3])
+    return (
+        f"In {patient_ref}{ritu_phrase}, matched Lakshanas ({matched_str}) align with {top.vyadhi_name} ({top.match_percentage:.1f}%{diff_note}) in {top.pradhana_dosha or top.citation}.\n"
+        f"{lab_clause} cross-verify differential subtypes using the recommended panel ({', '.join(top.modern_markers[:3])}).\n"
+        f"Complete targeted Ashtasthana and systemic physical examinations now, and exclude all listed emergency red flags prior to final staging."
+    )
 
 
 def synthesize_clinical_insights(
@@ -591,160 +1032,124 @@ def synthesize_clinical_insights(
     model_name: str = OLLAMA_MODEL,
     base_url: str = OLLAMA_BASE_URL,
     timeout: float = 500.0,
+    is_verified: bool = True,
 ) -> dict[str, Any]:
     """
-    Generate a concise 3-to-4 line diagnostic & triage clinical_summary using Ollama (AyurParam 2.9B).
-    Flattens only filled fields (<100 words total) before passing to Ollama.
-    Strict Ollama options: temperature=0.15, repeat_penalty=1.15, num_predict=220.
-    Falls back to deterministic classical diagnostic rationale if Ollama is unreachable.
+    Generate a concise 3-sentence diagnostic & triage clinical_summary using Ollama (AyurParam 2.9B).
+    - Verified Mode (is_verified=True and top_vyadhis): correlates patient symptoms/labs with verified #1/#2 Samhita matches.
+    - Exploratory Mode (is_verified=False or no top_vyadhis): routes directly to AyurParam under strict
+      Diagnosis-Only + Zero-Citation-Fabrication anti-hallucination guardrails.
     """
-    if not top_vyadhis:
-        msg = "No verified Samhita Vyadhi match met the threshold. Perform broad Rogi-Roga Pariksha and baseline lab screening before narrowing the differential."
-        return {
-            "status": "unverified",
-            "model": model_name,
-            "clinical_summary": msg,
-            "flattened_prompt": "",
-            "is_fallback": True,
-        }
+    patient_name = (
+        patient_context.get("name")
+        or (patient_context.get("case_sheet") or {}).get("demographics", {}).get("name")
+        or ""
+    ).strip()
 
-    top = top_vyadhis[0]
-    second = top_vyadhis[1] if len(top_vyadhis) > 1 else None
+    exploratory = (not is_verified) or (not top_vyadhis)
 
-    flattened_case = patient_context.get("flattened_summary") or flatten_case_sheet_summary(
-        patient_context.get("case_sheet"),
-        lab_markers_summary=lab_markers_summary,
-        max_words=68,
-    )
-    if not flattened_case:
-        # Legacy flat fallback
-        flattened_case = " ".join(
-            f"{patient_context.get('age', 'N/A')}y {patient_context.get('gender', '')} "
-            f"Ritu:{patient_context.get('ritu', '')} Sx:{patient_context.get('lakshanas', '')} "
-            f"Labs:{lab_markers_summary}".split()[:68]
+    if exploratory:
+        context_prompt = build_exploratory_ayurparam_prompt(
+            patient_context=patient_context,
+            lab_markers_summary=lab_markers_summary,
+            safety_summary=safety_summary,
         )
-
-    # Strictly keep total prompt < 100 words for fast, hallucination-free AyurParam 2.9B inference
-    raw_prompt = (
-        f"{flattened_case}\n"
-        f"Match1:{top.vyadhi_name.split('(')[0].strip()}({top.match_percentage:.0f}%)"
-        + (f" Match2:{second.vyadhi_name.split('(')[0].strip()}({second.match_percentage:.0f}%)" if second else "")
-        + (f" Guard:{safety_summary}" if safety_summary else "")
-        + " 3-4 line diagnosis/triage only:"
-    )
-    prompt_words = raw_prompt.split()
-    context_prompt = " ".join(prompt_words[:95]) if len(prompt_words) > 95 else raw_prompt
+        system_prompt = AYURPARAM_EXPLORATORY_SYSTEM_PROMPT
+        options = {
+            "temperature": 0.1,
+            "top_p": 0.85,
+            "repeat_penalty": 1.18,
+            "num_predict": 260,
+            "num_ctx": 2048,
+            "stop": ["\n\n", "Treatment:", "Chikitsa:", "Herbs:", "Diet:", "Pathya:"],
+        }
+    else:
+        top = top_vyadhis[0]
+        second = top_vyadhis[1] if len(top_vyadhis) > 1 else None
+        context_prompt = build_ayurparam_prompt(
+            patient_context=patient_context,
+            top_vyadhis=top_vyadhis,
+            lab_markers_summary=lab_markers_summary,
+            safety_summary=safety_summary,
+        )
+        system_prompt = AYURPARAM_SYSTEM_PROMPT
+        options = {
+            "temperature": 0.1,
+            "top_p": 0.85,
+            "repeat_penalty": 1.15,
+            "num_predict": 150,
+            "num_ctx": 2048,
+            "stop": ["\n\n", "Treatment:", "Chikitsa:", "Herbs:", "Diet:", "Pathya:"],
+        }
 
     try:
         url = f"{base_url.rstrip('/')}/api/generate"
         payload = {
             "model":  model_name,
             "prompt": context_prompt,
-            "system": AYURPARAM_SYSTEM_PROMPT,
+            "system": system_prompt,
             "stream": False,
-            "options": {
-                "temperature": 0.15,
-                "repeat_penalty": 1.15,
-                "num_predict": 220,
-            },
+            "options": options,
         }
-        print("Paylaod", payload)
+        log.debug("AyurParam payload (exploratory=%s): %s", exploratory, payload)
         httpx_timeout = httpx.Timeout(connect=1.5, read=timeout, write=5.0, pool=2.0)
         with httpx.Client(timeout=httpx_timeout) as client:
             resp = client.post(url, json=payload)
             if resp.status_code == 200:
                 data = resp.json()
-                print("response ayurparam: ",data)
                 summary = data.get("response", "").strip()
-                if summary:
+                done_reason = str(data.get("done_reason") or "").lower()
+                is_valid, reason = validate_ayurparam_response(
+                    summary,
+                    patient_name=patient_name,
+                    done_reason=done_reason,
+                    exploratory=exploratory,
+                )
+                if is_valid:
                     return {
-                        "status": "success",
+                        "status": "exploratory_success" if exploratory else "success",
+                        "mode": "exploratory" if exploratory else "verified_samhita",
+                        "is_exploratory": exploratory,
                         "model": model_name,
                         "clinical_summary": summary,
                         "flattened_prompt": context_prompt,
                         "is_fallback": False,
                     }
+                log.warning(
+                    "AyurParam output rejected by guardrail (%s, exploratory=%s); switching to deterministic fallback.",
+                    reason,
+                    exploratory,
+                )
             else:
                 log.warning("Ollama API returned HTTP %d: %s", resp.status_code, resp.text)
     except Exception as exc:
         log.info("Ollama unavailable/timed out (%s). Using deterministic diagnostic synthesis.", exc)
 
-    # ── Deterministic 3–4 Line Diagnostic, Examination & Triage Synthesis ───────
-    v_lower = top.vyadhi_name.lower()
-    age_val = float(patient_context.get("age", 35) or 35)
-    is_preg = bool(patient_context.get("is_pregnant", False))
-    diff_note = f" vs. {second.vyadhi_name.split('(')[0].strip()} ({second.match_percentage:.1f}%)" if second else ""
+    if exploratory:
+        fallback_summary = _build_exploratory_deterministic_synthesis(
+            patient_context=patient_context,
+            safety_summary=safety_summary,
+        )
+        return {
+            "status": "exploratory_fallback",
+            "mode": "exploratory",
+            "is_exploratory": True,
+            "model": "exploratory_triage_guardrail",
+            "clinical_summary": fallback_summary,
+            "flattened_prompt": context_prompt,
+            "is_fallback": True,
+        }
 
-    if "prameha" in v_lower or "madhumeha" in v_lower:
-        phenotype = (
-            "Young/lean Krisha Pramehi (Vataja / potential Type 1 DM or LADA)"
-            if (age_val < 30 or any(w in patient_context.get("lakshanas", "").lower() for w in ["krisha", "lean", "weight loss"]))
-            else "Kapha-Meda dominant Sthula Pramehi vs. Pittaja-Vataja subtype"
-        )
-        preg_note = " In pregnancy, prioritize 75g OGTT/DIPSI to distinguish GDM from benign renal glycosuria." if is_preg else ""
-        fallback_summary = (
-            f"Primary alignment is with Prameha / Madhumeha ({top.match_percentage:.1f}%), driven by Bahudrava Shleshma & 10 Dushyas manifesting as Prabhuta Avila Mutrata{diff_note}.\n"
-            f"Phenotype & Subtype Triage: Classify clinically into {phenotype}; evaluate 20 classical urinary subtypes via urinalysis, HbA1c, and Fasting C-Peptide.{preg_note}\n"
-            f"Priority Examination & Red-Flag Screen: Perform Mutra/Taila Bindu Pariksha, monofilament neuropathy check, dilated fundoscopy, and immediately screen blood/urine ketones & pH if Glucose >250 mg/dL (DKA/HHS rule-out)."
-        )
-    elif "amavata" in v_lower:
-        fallback_summary = (
-            f"Symptom cluster strongly matches Amavata ({top.match_percentage:.1f}%), reflecting Ama-obstructed Vata (Srotovibandha) localizing to Sandhis with systemic Agnimandya{diff_note}.\n"
-            f"Differential Trap: Prolonged morning stiffness (>60 min), symmetrical swelling, and elevated CRP/ESR distinguish systemic Amavata from localized degenerative Sandhivata (crepitus without fever/Ama).\n"
-            f"Priority Examination & Red-Flag Screen: Confirm coated Jihva (Samalepa), DAS28 symmetrical small-joint tenderness, RF/Anti-CCP (+ANA in females), and immediately rule out cardiac Hridgraha (chest pain/pericardial rub) or monoarticular septic joint."
-        )
-    elif "visarpa" in v_lower:
-        fallback_summary = (
-            f"Clinical presentation aligns with Visarpa ({top.match_percentage:.1f}%), driven by rapid centrifugal Pitta-Rakta-Twak-Mamsa spread (Drutagati & Agnidagdha blistering){diff_note}.\n"
-            f"Subtype & Prognosis Differentiation: Separate localized Erysipelas / dermatomal Herpes Zoster from life-threatening Abhyantara, Agneya (live-coal burn), and Kardama (necrotic sloughing) Visarpa.\n"
-            f"CRITICAL Bedside & Red-Flag Triage: Demarcate erythema border with a pen to track spread rate; urgently screen vital signs for sepsis/shock, crepitus (necrotizing fasciitis), and Hutchinson's sign if facial."
-        )
-    elif "pandu" in v_lower:
-        fallback_summary = (
-            f"Findings match Pandu Roga ({top.match_percentage:.1f}%), characterized by Pitta-dominant Dhatu-shaithilya causing Rasa-Rakta depletion, Varna-Bala loss, and Pindikodveshtana{diff_note}.\n"
-            f"Differential & Etiology Stratification: Categorize microcytic/Mridbhakshanajanya (iron/pica) vs. Pittaja hemolytic jaundice transition (Kamala) vs. nutritional B12 deficiency via MCV, Ferritin, and Bilirubin.\n"
-            f"Priority Examination & Red-Flag Screen: Inspect conjunctiva/nailbeds, calf tenderness, scleral icterus, and triage urgently if Hb <7.0 g/dL, dyspnea at rest, or pancytopenia signs appear."
-        )
-    elif "amlapitta" in v_lower:
-        fallback_summary = (
-            f"Symptom profile matches Amlapitta ({top.match_percentage:.1f}%), driven by Vidagdha Pitta increasing Amla-Drava gunas in Amashaya and producing Hrit-Kantha Daha & Tikta-Amlodgara{diff_note}.\n"
-            f"Differential Stratification: Distinguish Urdhwaga (reflux/vomiting) from Adhoga (burning loose stools) and rule out structural abdominal Gulma (palpable mass) via soft epigastric palpation.\n"
-            f"CRITICAL Bedside Rule-Out: Never label retrosternal chest burning benign Amlapitta until Acute Coronary Syndrome (ECG + Troponin) and GI bleed alarms (melena/hematemesis/dysphagia) are excluded."
-        )
-    elif "raktapitta" in v_lower:
-        fallback_summary = (
-            f"Spontaneous non-traumatic bleeding matches Raktapitta ({top.match_percentage:.1f}%), where aggravated Ushna-Tikshna Pitta liquefies and forces Rakta through upper or lower channels{diff_note}.\n"
-            f"Prognostic Tract Stratification: Separate single-tract Urdhwaga (Sadhya) and Adhoga (Yapya) from simultaneous Ubhayaga or cutaneous Tiryag bleeding (Asadhya thrombocytopenia/coagulopathy).\n"
-            f"CRITICAL Emergency & Lab Triage: Immediately verify postural BP/HR shock vitals, order STAT CBC (Platelets <50k), PT/INR, and rule out airway-threatening hemoptysis or hematemesis."
-        )
-    elif "gulma" in v_lower:
-        fallback_summary = (
-            f"Localized abdominal mass and colicky distension align with Gulma ({top.match_percentage:.1f}%), centered on Vata obstruction across the 5 classical abdominal sites{diff_note}.\n"
-            f"Differential & Subtype Focus: Distinguish shifting spastic Vataja masses from fixed stony-hard Ashmopama Sannipataja lumps (GI malignancy mimic) and female-specific Rakta Gulma.\n"
-            f"MANDATORY Rule-Out & Bedside Exam: In reproductive-age females, obtain STAT Beta-hCG & Pelvic USG BEFORE deep palpation to rule out Pregnancy / Ectopic gestation; screen acute abdomen or pulsatile AAA."
-        )
-    elif "rajayakshma" in v_lower:
-        fallback_summary = (
-            f"Progressive wasting, scapular distress, and chronic pulmonary signs align with Rajayakshma ({top.match_percentage:.1f}%), marked by progressive Dhatukshaya and Ekadasha Rupa progression{diff_note}.\n"
-            f"Syndrome & Prognosis Staging: Stratify Trirupa vs. Shadrupa vs. Asadhya Ekadasha Rupa; correlate post-tussive apical crackles and BMI (<16) with Sputum AFB / CBNAAT and Chest X-Ray.\n"
-            f"CRITICAL Emergency & Isolation Triage: Hemoptysis (Raktashthivana), AFB positivity, or refractory diarrhea mandates immediate respiratory isolation and urgent hospital/ATT evaluation."
-        )
-    elif "jwara" in v_lower:
-        fallback_summary = (
-            f"Presentation aligns with {top.vyadhi_name.split('(')[0].strip()} ({top.match_percentage:.1f}%), characterized by Dosha-Rasa admixture expelling Jatharagni to the exterior and causing Santapa & Swedavrodha{diff_note}.\n"
-            f"Stage & Periodicity Classification: Determine acute Ama (days 1-6, anhidrosis, heaviness) vs. Pachyamana vs. Nirama (~day 8) status, or chart cyclic Vishama periodicity (Santata/Tritiyaka/Chaturthaka).\n"
-            f"Priority Examination & Red-Flag Screen: Assess tongue coating (Paridagdha Khara Jihwa in Sannipata), splenomegaly, smear/RDT/Widal/Dengue NS1, and escalate urgently for sepsis, meningitis, or Karnamula parotitis."
-        )
-    else:
-        matched_str = ", ".join(top.matched_lakshanas[:3]) if top.matched_lakshanas else ", ".join(top.lakshanas[:3])
-        fallback_summary = (
-            f"Patient profile aligns with {top.vyadhi_name} ({top.match_percentage:.1f}%) based on matched Lakshanas ({matched_str}) and Dosha context ({top.pradhana_dosha or top.citation}){diff_note}.\n"
-            f"Differential & Diagnostic Focus: Cross-verify subtypes and confirm etiology using the recommended biomarker panel ({', '.join(top.modern_markers[:3])}).\n"
-            f"Priority Bedside Examination & Triage: Complete targeted Ashtasthana and systemic physical examinations above, and screen all listed emergency red flags prior to final clinical staging."
-        )
+    fallback_summary = _build_deterministic_synthesis(
+        patient_context=patient_context,
+        top=top,
+        second=second,
+    )
 
     return {
         "status": "fallback_deterministic",
+        "mode": "verified_samhita",
+        "is_exploratory": False,
         "model": "authoritative_diagnostic_synthesis",
         "clinical_summary": fallback_summary,
         "flattened_prompt": context_prompt,

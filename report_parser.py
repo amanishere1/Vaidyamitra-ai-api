@@ -25,6 +25,16 @@ import pymupdf as fitz
 log = logging.getLogger("report_parser")
 
 
+_NUMERIC_VALUE_RE = re.compile(r"^[<>]?\s*\d+(?:\.\d+)?$")
+
+
+def _is_numeric_value(val: str | None) -> bool:
+    """Return True only when extracted lab value is purely numeric (optional < / > prefix)."""
+    if not val:
+        return False
+    return bool(_NUMERIC_VALUE_RE.match(str(val).strip()))
+
+
 @dataclass
 class ClinicalMarker:
     name:           str
@@ -36,12 +46,13 @@ class ClinicalMarker:
     interpretation: str = ""
 
     def to_dict(self) -> dict[str, Any]:
+        clean_unit = self.unit if _is_numeric_value(self.value) else ""
         return {
             "name":           self.name,
             "raw_match":      self.raw_match,
             "value":          self.value,
             "numeric_value":  self.numeric_value,
-            "unit":           self.unit,
+            "unit":           clean_unit,
             "is_abnormal":    self.is_abnormal,
             "interpretation": self.interpretation,
         }
@@ -78,8 +89,19 @@ class LabReportData:
         parts = []
         for m in self.markers:
             status = " [ABNORMAL]" if m.is_abnormal else ""
-            unit_str = f" {m.unit}" if m.unit else ""
+            unit_str = f" {m.unit}" if (_is_numeric_value(m.value) and m.unit) else ""
             parts.append(f"{m.name}: {m.value}{unit_str}{status} ({m.interpretation})")
+        return "; ".join(parts)
+
+    def to_abnormal_summary_string(self) -> str:
+        """Format ONLY abnormal biomarkers cleanly without verbose parentheticals."""
+        abn = [m for m in self.markers if m.is_abnormal]
+        if not abn:
+            return ""
+        parts = []
+        for m in abn:
+            unit_str = f" {m.unit}" if (_is_numeric_value(m.value) and m.unit) else ""
+            parts.append(f"{m.name}: {m.value}{unit_str}")
         return "; ".join(parts)
 
     def to_dict(self) -> dict[str, Any]:
@@ -741,7 +763,7 @@ def parse_lab_report(file_content: bytes, filename: str = "") -> LabReportData:
         unit = item.get("unit", "")
         flag_attr = item.get("flag_attr")
 
-        # Qualitative check first (e.g. "Positive" / "Reactive")
+        # Qualitative check first (e.g. "Positive" / "Reactive" — never append numeric units)
         qual_pattern = item.get("qualitative_pattern")
         if qual_pattern:
             q_match = qual_pattern.search(text)
@@ -752,7 +774,7 @@ def parse_lab_report(file_content: bytes, filename: str = "") -> LabReportData:
                     raw_match=q_match.group(0),
                     value=val_str,
                     numeric_value=None,
-                    unit=unit,
+                    unit=unit if _is_numeric_value(val_str) else "",
                     is_abnormal=True,
                     interpretation=item.get("interp_high", "Abnormal / Positive result"),
                 )
@@ -790,7 +812,7 @@ def parse_lab_report(file_content: bytes, filename: str = "") -> LabReportData:
                     raw_match=m.group(0),
                     value=val,
                     numeric_value=None,
-                    unit=unit,
+                    unit=unit if _is_numeric_value(val) else "",
                     is_abnormal=is_pos,
                     interpretation=interp,
                 )
@@ -816,7 +838,7 @@ def parse_lab_report(file_content: bytes, filename: str = "") -> LabReportData:
                 raw_match=raw_match,
                 value="Positive",
                 numeric_value=None,
-                unit=unit,
+                unit="",
                 is_abnormal=True,
                 interpretation=item.get("interp_high", "Abnormal result"),
             )
@@ -868,12 +890,14 @@ def parse_lab_report(file_content: bytes, filename: str = "") -> LabReportData:
                 report.hypoglycemia_flag = True
                 is_abnormal = True
 
+        final_val = f"{val_float:.1f}" if val_float is not None else str(num_str).strip()
+        final_unit = unit if _is_numeric_value(final_val) else ""
         marker = ClinicalMarker(
             name=name,
             raw_match=raw_match,
-            value=f"{val_float:.1f}" if val_float is not None else num_str,
+            value=final_val,
             numeric_value=val_float,
-            unit=unit,
+            unit=final_unit,
             is_abnormal=is_abnormal,
             interpretation=interp,
         )
