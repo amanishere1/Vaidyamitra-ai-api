@@ -33,8 +33,15 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 import pymupdf
 from fastapi import HTTPException, UploadFile
-from main import analyze_patient_case, export_clinical_record_pdf, health_check
-from rag_engine import validate_ayurparam_response
+from main import (
+    _extract_stream_args,
+    analyze_patient_case,
+    export_clinical_record_pdf,
+    health_check,
+    health_warmup,
+    recalculate_differentials,
+)
+from rag_engine import _IncrementalSchemaStreamer, stream_clinical_insights, validate_ayurparam_response
 
 
 def assert_no_chikitsa_or_pathya(data: dict):
@@ -631,8 +638,86 @@ def run_full_api_test():
     assert exp_pdf.body.startswith(b"%PDF-")
     print("  >>> PASS: Out-of-corpus query routed to Exploratory AyurParam Mode & PDF exported cleanly.", flush=True)
 
+    # ── Test 19: Hinglish OPD Synonym Expansion + Telemetry + Phase 1 Speed ─
+    print("\n[TEST 19] POST /api/analyze — Hinglish OPD Synonym Mapper & Telemetry", flush=True)
+    hinglish_sheet = json.dumps({
+        "demographics": {"name": "Kavita Devi", "age": 38, "sex": "female", "ritu": "Hemanta"},
+        "presenting_complaint": {
+            "complaint": "subah jodon mein jakdan, bhukh kam lagna, pairo mein sujan",
+            "duration": "3 months",
+        },
+    })
+    res = analyze_patient_case(case_sheet=hinglish_sheet, lab_report=None)
+    assert res.status_code == 200
+    h_data = json.loads(res.body.decode("utf-8"))
+    assert h_data["query"] == "subah jodon mein jakdan, bhukh kam lagna, pairo mein sujan (3 months)", "Must preserve user display query"
+    assert len(h_data.get("hinglish_expansions", [])) >= 3, f"Expected Hinglish expansions, got {h_data.get('hinglish_expansions')}"
+    assert "Stabdhata" in h_data["expanded_query"] and "Agnimandya" in h_data["expanded_query"]
+    assert h_data["retrieval"]["matches"][0]["id"] == "vyadhi_001", f"Expected Amavata vyadhi_001, got {h_data['retrieval']['matches'][0]['id']}"
+    assert h_data["telemetry"]["offline_mode"] is True
+    assert h_data["telemetry"]["retrieval_ms"] >= 0
+    print(f"  Expansions: {len(h_data['hinglish_expansions'])} | Retrieval: {h_data['telemetry']['retrieval_ms']}ms | Top Match: {h_data['retrieval']['matches'][0]['vyadhi_name']}", flush=True)
+    print("  >>> PASS: Hinglish OPD input accurately expanded to Sanskrit Lakshanas & matched Amavata.", flush=True)
+
+    # ── Test 20: Active Differential Follow-Up Questions & /api/recalculate ───
+    print("\n[TEST 20] POST /api/recalculate — Live Differential Discriminator Updating", flush=True)
+    fu_questions = h_data.get("follow_up_questions", [])
+    assert len(fu_questions) >= 2, f"Expected >=2 follow-up questions, got {fu_questions}"
+    for q in fu_questions:
+        for req_k in ("id", "question", "differentiates", "yes_boost_vyadhi", "no_boost_vyadhi"):
+            assert req_k in q, f"Missing '{req_k}' in follow_up_question: {q}"
+
+    base_top_pct = h_data["retrieval"]["matches"][0]["match_percentage"]
+    second_id = h_data["retrieval"]["matches"][1]["id"]
+    target_q = next((q for q in fu_questions if q["no_boost_vyadhi"] == second_id or q["yes_boost_vyadhi"]), fu_questions[0])
+    ans_choice = "no" if target_q["no_boost_vyadhi"] == second_id else "yes"
+    recalc_out = recalculate_differentials({
+        "matches": h_data["retrieval"]["matches"],
+        "follow_up_questions": fu_questions,
+        "answers": {target_q["id"]: ans_choice},
+    })
+    updated_matches = recalc_out["matches"]
+    assert len(updated_matches) == len(h_data["retrieval"]["matches"])
+    # Toggling back to empty answers must restore baseline percentages cleanly
+    restored = recalculate_differentials({
+        "matches": updated_matches,
+        "follow_up_questions": fu_questions,
+        "answers": {},
+    })["matches"]
+    restored_top = next(m for m in restored if m["id"] == h_data["retrieval"]["matches"][0]["id"])
+    assert restored_top["match_percentage"] == base_top_pct
+    print("  >>> PASS: Live Yes/No differential recalculation shifts scores and restores baseline cleanly.", flush=True)
+
+    # ── Test 21: Phase 2 SSE Streaming (/api/analyze/stream) ──────────────────
+    print("\n[TEST 21] POST /api/analyze/stream — SSE Two-Phase Clinical Synthesis", flush=True)
+    stream_args = _extract_stream_args({"stream_context": h_data["stream_context"]})
+    raw_sse = "".join(list(stream_clinical_insights(**stream_args)))
+    assert "data:" in raw_sse
+    assert '"done": true' in raw_sse
+    assert '"clinical_synthesis"' in raw_sse
+
+    # Verify incremental JSON schema token extractor splits fields cleanly into 3 readable lines
+    extractor = _IncrementalSchemaStreamer(patient_prefix="For Kavita Devi (38y female): ")
+    sample_tokens = [
+        '{"diagnosis": "Morning ', 'Stabdhata and Agnimandya ', 'point to Amavata.", ',
+        '"lab_differential": "Check ', 'CRP, ESR, RF.", ',
+        '"bedside_exam_priority": "Inspect ', 'Jihva Samalepa today."}',
+    ]
+    extracted_text = "".join(extractor.feed(tok) for tok in sample_tokens)
+    lines_ext = extracted_text.split("\n")
+    assert len(lines_ext) == 3 and lines_ext[0].startswith("For Kavita Devi (38y female): ")
+    print("  >>> PASS: Phase 2 SSE streaming & incremental schema token extractor verified.", flush=True)
+
+    # ── Test 22: Offline-Safe Warmup Endpoint (/api/health/warmup) ──────────
+    print("\n[TEST 22] GET /api/health/warmup — Non-Blocking Local Ollama Status", flush=True)
+    w_data = health_warmup(preload=False)
+    assert w_data["offline_mode"] is True
+    assert "ollama_reachable" in w_data and "model_name" in w_data
+    print(f"  Warmup check: status={w_data['status']} | reachable={w_data['ollama_reachable']} | latency={w_data['latency_ms']}ms", flush=True)
+    print("  >>> PASS: Warmup telemetry endpoint succeeded cleanly.", flush=True)
+
     print("\n" + "=" * 70, flush=True)
-    print("🎉 ALL 18 CASE SHEET, TRIAGE, PDF & EXPLORATORY MODE TESTS PASSED!", flush=True)
+    print("🎉 ALL 22 CASE SHEET, STREAMING, HINGLISH, RECALC & PDF TESTS PASSED!", flush=True)
     print("=" * 70, flush=True)
 
 

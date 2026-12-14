@@ -11,12 +11,21 @@ Supports:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import os
 import re
 import sys
+import threading
+import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+
+# Force 100% offline HuggingFace checks BEFORE importing transformers/rag_engine
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 
 # Ensure backend directory is in sys.path
 sys.path.insert(0, str(Path(__file__).parent))
@@ -24,17 +33,23 @@ sys.path.insert(0, str(Path(__file__).parent))
 from dotenv import load_dotenv
 from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from pydantic.fields import FieldInfo
 
 load_dotenv(Path(__file__).parent / ".env")
 
+from hinglish_synonyms import expand_hinglish_query
 from rag_engine import (
     OLLAMA_MODEL,
     SIMILARITY_THRESHOLD,
     HybridSearchEngine,
+    build_phase1_synthesis,
+    check_and_warmup_ollama,
     flatten_case_sheet_summary,
+    generate_differential_follow_ups,
+    recalculate_differential_ranking,
+    stream_clinical_insights,
     synthesize_clinical_insights,
 )
 from pdf_exporter import build_safe_pdf_filename, generate_clinical_record_pdf
@@ -175,7 +190,22 @@ def health_check():
         "indexed_vyadhis": len(rag_engine._payloads),
         "similarity_threshold": SIMILARITY_THRESHOLD,
         "ollama_model": OLLAMA_MODEL,
+        "offline_mode": True,
     }
+
+
+@app.get("/api/health/warmup", tags=["Info"])
+@app.get("/health/warmup", include_in_schema=False)
+def health_warmup(preload: bool = False):
+    """Check local Ollama availability and optionally pre-load AyurParam into VRAM (`keep_alive: 60m`)."""
+    return check_and_warmup_ollama(preload=preload)
+
+
+@app.post("/api/health/warmup", tags=["Info"])
+@app.post("/health/warmup", include_in_schema=False)
+def post_health_warmup(preload: bool = True):
+    """Pre-load AyurParam into VRAM (`keep_alive: 60m`) for zero cold-start demo latency."""
+    return check_and_warmup_ollama(preload=preload)
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -331,19 +361,23 @@ def analyze_patient_case(
         except Exception as exc:
             log.warning("Failed to parse uploaded lab report: %s", exc)
 
-    # ── 3. Build Hybrid Search Query (PC + HPC/SOCRATES + ROS + Labs) ─────────
-    combined_query = _build_hybrid_query(sheet, legacy_lakshanas_str, lab_markers_text)
-    if not combined_query:
+    # ── 3. Build & Expand Hybrid Search Query (Hinglish/Hindi -> Sanskrit + Clinical) ─
+    raw_query = _build_hybrid_query(sheet, legacy_lakshanas_str, lab_markers_text)
+    if not raw_query:
         raise HTTPException(
             status_code=400,
             detail="Please provide at least a Presenting Complaint, HPC/SOCRATES symptom details, ROS items, or a Lab Report.",
         )
 
+    expanded_query, hinglish_expansions = expand_hinglish_query(raw_query)
+
+    t_retrieval_start = time.perf_counter()
     results, is_verified, verification_flag = rag_engine.search_and_verify(
-        query=combined_query,
+        query=expanded_query,
         top_k=5,
         threshold=SIMILARITY_THRESHOLD,
     )
+    retrieval_ms = round((time.perf_counter() - t_retrieval_start) * 1000, 1)
 
     # ── 4. Pass Demographics, PMH, Allergies, ROS Red Flags & Labs to Triage Engine ─
     known_conditions = list(sheet.pmh.conditions)
@@ -390,7 +424,7 @@ def analyze_patient_case(
         patient=patient_profile,
         retrieved_vyadhis=results if is_verified else [],
         lab_report=lab_data,
-        raw_query=combined_query,
+        raw_query=expanded_query,
     )
 
     safety_highlights = [
@@ -399,7 +433,7 @@ def analyze_patient_case(
     safety_summary_str = "; ".join(safety_highlights)
     abnormal_labs_str = lab_data.to_abnormal_summary_string() if lab_data else ""
 
-    # ── 5. Flatten ONLY Filled Fields (<100 words) -> AyurParam 2.9B Synthesis ─
+    # ── 5. Instant Deterministic Phase 1 Synthesis + Differential Follow-Ups ─
     sheet_dict = sheet.model_dump()
     flattened_summary = flatten_case_sheet_summary(
         case_sheet=sheet_dict,
@@ -417,14 +451,22 @@ def analyze_patient_case(
         "duration": (sheet.presenting_complaint.duration or "").strip(),
         "is_pregnant": effective_pregnancy,
         "is_lactating": sheet.demographics.is_lactating,
-        "lakshanas": combined_query,
+        "lakshanas": expanded_query,
         "abnormal_labs": abnormal_labs_str,
         "safety_highlights": safety_highlights,
         "case_sheet": sheet_dict,
         "flattened_summary": flattened_summary,
     }
 
-    synthesis = synthesize_clinical_insights(
+    follow_up_questions = generate_differential_follow_ups(
+        top_vyadhis=results,
+        raw_query=expanded_query,
+        patient_context=patient_context,
+        is_verified=is_verified,
+    )
+
+    # Phase 1 returns deterministic synthesis immediately (<400ms); UI streams live AyurParam via /api/analyze/stream
+    synthesis = build_phase1_synthesis(
         patient_context=patient_context,
         top_vyadhis=results if is_verified else [],
         lab_markers_summary=lab_markers_text,
@@ -432,16 +474,46 @@ def analyze_patient_case(
         is_verified=is_verified,
     )
 
-    # ── 6. Assemble Clean Response ────────────────────────────────────────────
-    serialized_matches = [v.to_dict() for v in results] if is_verified else []
-    weak_candidates = [v.to_dict() for v in results[:3]] if not is_verified else []
+    # ── 6. Assemble Clean Phase 1 Response ────────────────────────────────────
+    serialized_matches = (
+        [{**v.to_dict(), "base_match_percentage": v.match_percentage} for v in results]
+        if is_verified
+        else []
+    )
+    weak_candidates = (
+        [{**v.to_dict(), "base_match_percentage": v.match_percentage} for v in results[:3]]
+        if not is_verified
+        else []
+    )
     exploratory_mode = not is_verified
+
+    stream_context = {
+        "patient_context": {k: v for k, v in patient_context.items() if k != "case_sheet"},
+        "top_matches": [
+            {
+                "id": m["id"],
+                "vyadhi_name": m["vyadhi_name"],
+                "pradhana_dosha": m.get("pradhana_dosha", ""),
+                "match_percentage": m["match_percentage"],
+                "citation": m.get("citation", ""),
+                "matched_lakshanas": m.get("matched_lakshanas", []),
+                "lakshanas": m.get("lakshanas", []),
+                "modern_markers": m.get("modern_markers", []),
+            }
+            for m in serialized_matches[:3]
+        ],
+        "lab_markers_summary": lab_markers_text,
+        "safety_summary": safety_summary_str,
+        "is_verified": is_verified,
+    }
 
     response_payload = {
         "status": "success",
         "mode": "exploratory_ayurparam" if exploratory_mode else "diagnosis_examination_triage",
         "exploratory_mode": exploratory_mode,
-        "query": combined_query,
+        "query": raw_query,
+        "expanded_query": expanded_query,
+        "hinglish_expansions": hinglish_expansions,
         "case_sheet": sheet_dict,
         "patient": {
             "name": sheet.demographics.name,
@@ -452,7 +524,7 @@ def analyze_patient_case(
             "ritu": sheet.demographics.ritu,
             "is_pregnant": effective_pregnancy,
             "is_lactating": sheet.demographics.is_lactating,
-            "lakshanas": combined_query,
+            "lakshanas": raw_query,
         },
         "lab_report": lab_data.to_dict() if lab_data else None,
         "retrieval": {
@@ -478,11 +550,150 @@ def analyze_patient_case(
         },
         "safety": safety_report.to_dict(),
         "safety_report": safety_report.to_dict(),
+        "follow_up_questions": follow_up_questions,
         "clinical_synthesis": synthesis,
         "clinical_summary": synthesis.get("clinical_summary", ""),
+        "telemetry": {
+            "retrieval_ms": retrieval_ms,
+            "model_name": OLLAMA_MODEL,
+            "offline_mode": True,
+        },
+        "stream_context": stream_context,
     }
 
     return JSONResponse(content=response_payload)
+
+
+@app.post("/analyze", include_in_schema=False)
+def analyze_patient_case_alias(
+    case_sheet:   str | None         = Form(None),
+    age:          float | None       = Form(None),
+    gender:       str | None         = Form(None),
+    ritu:         str | None         = Form(None),
+    is_pregnant:  bool               = Form(False),
+    is_lactating: bool               = Form(False),
+    lakshanas:    str | None         = Form(None),
+    lab_report:   UploadFile | None  = File(None),
+):
+    return analyze_patient_case(
+        case_sheet=case_sheet,
+        age=age,
+        gender=gender,
+        ritu=ritu,
+        is_pregnant=is_pregnant,
+        is_lactating=is_lactating,
+        lakshanas=lakshanas,
+        lab_report=lab_report,
+    )
+
+
+def _extract_stream_args(payload: dict[str, Any]) -> dict[str, Any]:
+    ctx_wrap = payload.get("stream_context") if isinstance(payload.get("stream_context"), dict) else payload
+    patient_context = ctx_wrap.get("patient_context") or payload.get("patient_context") or {}
+    if not patient_context and payload.get("case_sheet"):
+        cs = payload["case_sheet"]
+        demo = cs.get("demographics") or {}
+        pc = cs.get("presenting_complaint") or {}
+        patient_context = {
+            "name": demo.get("name", ""),
+            "age": demo.get("age"),
+            "gender": demo.get("sex", ""),
+            "ritu": demo.get("ritu", ""),
+            "chief_complaint": pc.get("complaint", ""),
+            "lakshanas": payload.get("query", ""),
+            "case_sheet": cs,
+        }
+
+    raw_matches = ctx_wrap.get("top_matches") or payload.get("top_matches") or (payload.get("retrieval") or {}).get("matches") or []
+    top_stubs = [
+        SimpleNamespace(
+            id=m.get("id", ""),
+            vyadhi_name=m.get("vyadhi_name", ""),
+            pradhana_dosha=m.get("pradhana_dosha", ""),
+            match_percentage=float(m.get("match_percentage", 0.0)),
+            citation=m.get("citation", ""),
+            matched_lakshanas=m.get("matched_lakshanas", []),
+            lakshanas=m.get("lakshanas", []),
+            modern_markers=m.get("modern_markers", []),
+        )
+        for m in raw_matches[:3]
+    ]
+    return {
+        "patient_context": patient_context,
+        "top_vyadhis": top_stubs,
+        "lab_markers_summary": str(ctx_wrap.get("lab_markers_summary") or ""),
+        "safety_summary": str(ctx_wrap.get("safety_summary") or ""),
+        "is_verified": bool(ctx_wrap.get("is_verified", bool(top_stubs))),
+    }
+
+
+@app.post("/api/analyze/stream", tags=["CDSS Triage & Diagnosis"])
+@app.post("/analyze/stream", include_in_schema=False)
+async def stream_ayurparam_synthesis(payload: dict[str, Any] = Body(...)):
+    """
+    Phase 2 SSE Streaming Endpoint: streams real-time AyurParam 2.9B synthesis tokens
+    for Section 03 after Phase 1 (/api/analyze) renders deterministic triage results.
+    """
+    stream_args = _extract_stream_args(payload)
+
+    loop = asyncio.get_running_loop()
+    queue: asyncio.Queue[Any] = asyncio.Queue()
+    sentinel = object()
+    cancel_event = threading.Event()
+
+    def _safe_enqueue(val: Any):
+        try:
+            loop.call_soon_threadsafe(queue.put_nowait, val)
+        except RuntimeError:
+            pass
+
+    def _worker():
+        try:
+            for chunk in stream_clinical_insights(**stream_args):
+                if cancel_event.is_set():
+                    break
+                _safe_enqueue(chunk)
+        except Exception as exc:
+            log.warning("SSE synthesis worker error: %s", exc)
+        finally:
+            _safe_enqueue(sentinel)
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+    async def _sse_generator():
+        try:
+            while True:
+                item = await queue.get()
+                if item is sentinel:
+                    break
+                yield item
+        finally:
+            cancel_event.set()
+
+    return StreamingResponse(
+        _sse_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@app.post("/api/recalculate", tags=["CDSS Triage & Diagnosis"])
+@app.post("/recalculate", include_in_schema=False)
+def recalculate_differentials(payload: dict[str, Any] = Body(...)):
+    """Live differential re-scoring from clinician Yes/No answers to Ask Patient Next questions."""
+    matches = payload.get("matches") or []
+    follow_up_questions = payload.get("follow_up_questions") or []
+    answers = payload.get("answers") or {}
+    updated = recalculate_differential_ranking(
+        matches=matches,
+        follow_up_questions=follow_up_questions,
+        answers=answers,
+    )
+    return {"status": "success", "matches": updated}
 
 
 @app.post("/api/export-pdf")

@@ -23,7 +23,9 @@ import logging
 import os
 from pathlib import Path
 
-# Prevent OpenBLAS/OpenMP memory allocation errors on Windows
+# Prevent OpenBLAS/OpenMP memory allocation errors on Windows & force 100% offline HuggingFace Hub checks
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 os.environ["OMP_NUM_THREADS"] = "1"
 os.environ["MKL_NUM_THREADS"] = "1"
 os.environ["OPENBLAS_NUM_THREADS"] = "1"
@@ -179,11 +181,11 @@ def embed_passages(texts: list[str], model_name: str):
     """Return numpy array of embeddings using sentence-transformers."""
     from sentence_transformers import SentenceTransformer
 
-    log.info("Loading embedding model: %s", model_name)
+    log.info("Loading embedding model on CPU (offline): %s", model_name)
     try:
-        model = SentenceTransformer(model_name, local_files_only=True)
+        model = SentenceTransformer(model_name, device="cpu", local_files_only=True)
     except Exception:
-        model = SentenceTransformer(model_name)
+        model = SentenceTransformer(model_name, device="cpu")
     log.info("Encoding %d passages …", len(texts))
     vectors = model.encode(texts, normalize_embeddings=True, show_progress_bar=True)
     log.info("Encoding complete — shape: %s", vectors.shape)
